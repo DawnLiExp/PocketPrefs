@@ -286,6 +286,8 @@ final class BackupManagementViewModel {
         let startedAt = Date()
         defer { isRefreshing = false }
 
+        backupSizeCache.removeAll()
+        appSizeCache.removeAll()
         await loadBackups()
 
         let minimumFeedbackDuration = 0.35
@@ -332,6 +334,7 @@ final class BackupManagementViewModel {
                 do {
                     try await self.deleteAppOperation(app)
                     self.appSizeCache.removeValue(forKey: app.id)
+                    self.backupSizeCache.removeValue(forKey: backupID)
                 } catch {
                     failures.append((app.id, app.name, error.localizedDescription))
                 }
@@ -357,6 +360,7 @@ final class BackupManagementViewModel {
                 do {
                     try await self.deleteBackupOperation(backup)
                     self.backupSizeCache.removeValue(forKey: backup.id)
+                    for app in backup.apps { self.appSizeCache.removeValue(forKey: app.id) }
                 } catch {
                     failures.append((backup.id, backup.formattedName, error.localizedDescription))
                 }

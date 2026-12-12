@@ -271,4 +271,29 @@ struct BackupManagementServiceTests {
         #expect(!FileManager.default.fileExists(atPath: appToDelete.path))
         #expect(FileManager.default.fileExists(atPath: backupURL.path))
     }
+
+    @Test("第二项复制失败时不发布半份合并，不清理其他目录")
+    func mergeFailureDoesNotPublish() async throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let first = try makeBackupFixture(in: temp.url, name: "Backup_2025-02-01_10-00-00",
+                                          date: .now, apps: [("First", "com.first", "ok")])
+        let second = try makeBackupFixture(in: temp.url, name: "Backup_2025-01-01_10-00-00",
+                                           date: .distantPast, apps: [("Second", "com.second", "missing")])
+        let broken = URL(fileURLWithPath: second.apps[0].path).appending(path: "marker.txt")
+        try FileManager.default.removeItem(at: broken)
+        let unrelated = temp.url.appending(path: ".merge-existing")
+        try Data("keep".utf8).write(to: unrelated)
+        let before = try FileManager.default.contentsOfDirectory(atPath: temp.url.path).sorted()
+        await #expect(throws: (any Error).self) {
+            try await service.mergeBackups([first, second], baseDir: temp.url.path)
+        }
+        let after = try FileManager.default.contentsOfDirectory(atPath: temp.url.path).sorted()
+        #expect(after == before)
+        #expect(try Data(contentsOf: unrelated) == Data("keep".utf8))
+        let saved = URL(fileURLWithPath: first.apps[0].path).appending(path: "marker.txt")
+        #expect(try Data(contentsOf: saved) == Data("ok".utf8))
+        let scanned = await BackupService(baseDirectory: temp.url).scanBackups()
+        #expect(Set(scanned.map(\.path)) == [first.path, second.path])
+    }
 }

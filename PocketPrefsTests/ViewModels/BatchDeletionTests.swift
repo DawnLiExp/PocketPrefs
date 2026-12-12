@@ -60,6 +60,32 @@ struct BatchDeletionTests {
         #expect((model.pendingAlert != nil) == !failedNames.isEmpty)
         #expect(!model.isDeleting)
     }
+
+    @Test("删除部分应用和刷新后重新计算父备份大小")
+    func refreshParentSize() async throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let fixture = try DeletionFixture(root: temp.url, appMode: true, failures: ["Beta"])
+        let backup = try #require(fixture.backups.first)
+        let item = URL(fileURLWithPath: backup.apps[0].path).appending(path: "data")
+        try Data(repeating: 0x41, count: 65_536).write(to: item)
+        let model = BackupManagementViewModel(scanOperation: { fixture.backups }, deleteAppOperation: { try fixture.deleteApp($0) })
+        await model.loadBackups()
+        let old = try #require(model.backupSizeCache[backup.id])
+        model.selectedDetailAppIds = Set(backup.apps.prefix(2).map(\.id))
+        model.deleteSelectedDetailApps()
+        let confirmation = try #require(model.pendingAlert)
+        confirmation.primaryAction()
+        await model.waitForPendingMutations()
+        let after = try #require(model.backupSizeCache[backup.id])
+        #expect(after != old)
+        #expect(model.selectedDetailAppIds == [backup.apps[1].id])
+
+        let changed = URL(fileURLWithPath: backup.apps[1].path).appending(path: "data")
+        try Data(repeating: 0x42, count: 131_072).write(to: changed)
+        await model.refresh()
+        #expect(model.backupSizeCache[backup.id] != after)
+    }
 }
 
 @MainActor

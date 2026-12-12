@@ -49,37 +49,33 @@ actor BackupManagementService {
     ///     configured backup directory when `nil`. Pass an explicit path in tests.
     /// - Returns: Path of the newly created backup directory.
     func mergeBackups(_ backups: [BackupInfo], baseDir: String? = nil) async throws -> String {
-        // ── Step 1: Sort descending so newest entries are processed first
-        let sorted = backups.sorted { $0.date > $1.date }
-
-        // ── Step 2: Build bundleId → newest BackupAppInfo map
-        var appMap: [String: BackupAppInfo] = [:]
-        for backup in sorted {
-            for app in backup.apps where appMap[app.bundleId] == nil {
-                appMap[app.bundleId] = app
-            }
+        if let damaged = backups.first(where: { !$0.scanIssues.isEmpty }) {
+            throw AppError.invalidBackupFormat(path: damaged.path)
         }
-
-        // ── Step 3: Resolve destination base directory
+        let sorted = backups.sorted { $0.date > $1.date }
+        var seen = Set<String>()
+        let winners = sorted.flatMap(\.apps).filter { seen.insert($0.bundleId).inserted }
         let resolvedBase = if let baseDir {
             baseDir
         } else {
             await PreferencesManager.shared.getBackupDirectory()
         }
 
-        // ── Step 4: Create new backup directory
-        let timestamp = BackupService.dateFormatter.string(from: Date())
-        let newDirName = "\(BackupService.Config.backupPrefix)\(timestamp)"
-        let newBackupPath = "\(resolvedBase)/\(newDirName)"
-        try await fileOps.createDirectory(at: newBackupPath)
-        logger.info("Created merge destination: \(newBackupPath)")
-
-        // ── Step 5: Copy each winning app directory into new backup
-        for app in appMap.values {
-            try await fileOps.copyArchivedApp(app, to: URL(fileURLWithPath: newBackupPath))
+        let root = URL(fileURLWithPath: resolvedBase, isDirectory: true)
+        let destination = BackupService.destination(in: root)
+        let staging = root.appendingPathComponent(".merge-\(UUID().uuidString)", isDirectory: true)
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: staging, withIntermediateDirectories: false)
+        do {
+            for app in winners {
+                try await fileOps.copyArchivedApp(app, to: staging)
+            }
+            try fileManager.moveItem(at: staging, to: destination)
+        } catch {
+            try? fileManager.removeItem(at: staging)
+            throw error
         }
-
-        logger.info("Merge complete: \(appMap.count) apps → \(newDirName)")
-        return newBackupPath
+        logger.info("Merged \(winners.count) apps into \(destination.lastPathComponent)")
+        return destination.path
     }
 }
