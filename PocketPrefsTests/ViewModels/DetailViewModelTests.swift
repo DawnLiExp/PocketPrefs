@@ -90,17 +90,17 @@ struct DetailViewModelTests {
         defer { temp.cleanup() }
         let store = UserConfigStore(storageURL: temp.url.appending(path: "apps.json"))
         var app = AppConfig.makeCustom(name: "Alpha")
-        store.addApp(app)
+        try store.addApp(app)
         let coordinator = MainCoordinator(apps: [app], backups: [], userStore: store)
         let selectedID = app.id
         #expect(coordinator.app(withID: selectedID)?.name == "Alpha")
         app.name = "Updated Alpha"
         app.configPaths = ["~/new-config"]
-        store.updateApp(app)
+        try store.updateApp(app)
         await coordinator.loadApps()
         #expect(coordinator.app(withID: selectedID)?.name == "Updated Alpha")
         #expect(coordinator.app(withID: selectedID)?.configPaths == ["~/new-config"])
-        store.removeApps([selectedID])
+        try store.removeApps([selectedID])
         await coordinator.loadApps()
         #expect(coordinator.app(withID: selectedID) == nil)
         #expect(coordinator.app(withID: nil) == nil)

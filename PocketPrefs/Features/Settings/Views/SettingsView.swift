@@ -140,7 +140,12 @@ struct SettingsView: View {
             bundleId: newAppBundleId,
         )
         
-        customAppManager.addApp(newApp)
+        do {
+            try customAppManager.addApp(newApp)
+        } catch {
+            validationError = error.localizedDescription
+            return
+        }
         
         showingAddAppSheet = false
         clearNewAppFields()
@@ -387,7 +392,11 @@ struct CustomAppsContent: View {
             primaryLabel: String(localized: "Common_Delete"),
             style: .destructive,
             primaryAction: { [customAppManager] in
-                customAppManager.removeSelectedApps()
+                do {
+                    try customAppManager.removeSelectedApps()
+                } catch {
+                    pendingAlert = .info(title: String(localized: "Config_Save_Failed"), message: error.localizedDescription)
+                }
             }
         )
     }

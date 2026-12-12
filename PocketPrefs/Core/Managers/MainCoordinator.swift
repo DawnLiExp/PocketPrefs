@@ -227,9 +227,9 @@ final class MainCoordinator {
     /// Precondition: called on @MainActor.
     /// For custom apps, delegates to UserConfigStore which fires an event that triggers reload.
     /// For preset apps, persists the deletion via DeletedPresetStore and triggers reload directly.
-    func deleteApp(_ app: AppConfig) {
+    func deleteApp(_ app: AppConfig) throws {
         if app.isUserAdded {
-            userStore.removeApps([app.id])
+            try userStore.removeApps([app.id])
         } else {
             DeletedPresetStore.shared.markDeleted(app.bundleId)
             Task { await loadApps() }

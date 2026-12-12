@@ -97,70 +97,49 @@ final class UserConfigStore {
         }
     }
     
-    private func save() {
-        do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = try encoder.encode(customApps)
-            try data.write(to: storageURL)
-            logger.debug("Saved \(self.customApps.count) custom apps")
-        } catch {
-            logger.error("Failed to save custom apps: \(error.localizedDescription)")
+    private func commit(_ apps: [AppConfig], event: UserConfigEvent) throws {
+        if let loadError {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: loadError])
         }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(apps).write(to: storageURL, options: .atomic)
+        customApps = apps
+        broadcast(event)
     }
-    
+
     // MARK: - App Management
-    
-    func addApp(_ app: AppConfig) {
-        guard loadError == nil else { return }
+
+    func addApp(_ app: AppConfig) throws {
         var newApp = app
         newApp.isUserAdded = true
         newApp.category = .custom
         newApp.createdAt = Date()
-        
-        customApps.append(newApp)
-        save()
-        broadcast(.appAdded(newApp))
-        logger.info("Added app: \(newApp.name)")
+        try commit(customApps + [newApp], event: .appAdded(newApp))
     }
-    
-    func updateApp(_ app: AppConfig) {
-        guard let index = customApps.firstIndex(where: { $0.id == app.id }) else {
-            logger.warning("App not found for update: \(app.id)")
-            return
-        }
-        
-        customApps[index] = app
-        save()
-        broadcast(.appUpdated(app))
-        logger.info("Updated app: \(app.name)")
+
+    func updateApp(_ app: AppConfig) throws {
+        guard let index = customApps.firstIndex(where: { $0.id == app.id }) else { return }
+        var apps = customApps
+        apps[index] = app
+        try commit(apps, event: .appUpdated(app))
     }
-    
-    func removeApps(_ appIds: Set<String>) {
-        guard loadError == nil, !appIds.isEmpty else { return }
-        
-        let countBefore = customApps.count
-        customApps.removeAll { appIds.contains($0.id) }
-        let removed = countBefore - customApps.count
-        
-        save()
-        broadcast(.appsRemoved(appIds))
-        logger.info("Removed \(removed) apps")
+
+    func removeApps(_ appIds: Set<String>) throws {
+        guard !appIds.isEmpty else { return }
+        try commit(customApps.filter { !appIds.contains($0.id) }, event: .appsRemoved(appIds))
     }
-    
-    func batchUpdate(_ apps: [AppConfig]) {
-        guard loadError == nil else { return }
-        customApps = apps.map { app in
+
+    func batchUpdate(_ apps: [AppConfig]) throws {
+        let normalized = apps.map { app in
             var modifiedApp = app
             modifiedApp.isUserAdded = true
             modifiedApp.category = .custom
             return modifiedApp
         }
-        save()
-        broadcast(.batchUpdated(customApps))
-        logger.info("Batch updated \(self.customApps.count) apps")
+        try commit(normalized, event: .batchUpdated(normalized))
     }
-    
+
     // MARK: - Queries
     
     func bundleIdExists(_ bundleId: String) -> Bool {

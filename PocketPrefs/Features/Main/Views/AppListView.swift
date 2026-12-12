@@ -29,6 +29,7 @@ private struct AppListContent: View {
     let currentMode: MainView.AppMode
     @State private var viewModel: AppListViewModel
     @State private var appPendingDeletion: AppConfig?
+    @State private var saveError: AlertModel?
     @FocusState private var focusedRowID: String?
 
     init(
@@ -90,6 +91,7 @@ private struct AppListContent: View {
         .onAppear {
             viewModel.onAppear()
         }
+        .bindAlert($saveError)
         .alert(
             deleteAlertTitle,
             isPresented: Binding(
@@ -104,8 +106,12 @@ private struct AppListContent: View {
                     : String(localized: "AppList_Delete_Preset_Confirm", defaultValue: "Remove"),
                 role: .destructive,
             ) {
-                viewModel.deleteApp(app)
-                if selectedAppID == app.id { selectedAppID = nil }
+                do {
+                    try viewModel.deleteApp(app)
+                    if selectedAppID == app.id { selectedAppID = nil }
+                } catch {
+                    saveError = .info(title: String(localized: "Config_Save_Failed"), message: error.localizedDescription)
+                }
                 appPendingDeletion = nil
             }
             Button(String(localized: "Common_Cancel"), role: .cancel) {

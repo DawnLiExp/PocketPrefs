@@ -135,53 +135,25 @@ final class CustomAppManager {
         )
     }
     
-    func addApp(_ app: AppConfig) {
-        guard !userStore.bundleIdExists(app.bundleId) else {
-            logger.warning("Bundle ID already exists: \(app.bundleId)")
-            return
-        }
-        userStore.addApp(app)
+    func addApp(_ app: AppConfig) throws {
+        try userStore.addApp(app)
     }
-    
-    func updateApp(_ app: AppConfig) {
-        userStore.updateApp(app)
+
+    func updateApp(_ app: AppConfig) throws {
+        try userStore.updateApp(app)
     }
-    
-    func removeSelectedApps() {
+
+    func removeSelectedApps() throws {
+        try userStore.removeApps(selectedAppIds)
         if let newlyAddedAppId, selectedAppIds.contains(newlyAddedAppId) {
             self.newlyAddedAppId = nil
         }
         if let pendingRevealAppId, selectedAppIds.contains(pendingRevealAppId) {
             self.pendingRevealAppId = nil
         }
-
-        userStore.removeApps(selectedAppIds)
         selectedAppIds.removeAll()
     }
-    
-    // MARK: - Path Management
-    
-    func addPath(to app: AppConfig, path: String) {
-        guard !app.configPaths.contains(path) else { return }
-        var updatedApp = app
-        updatedApp.configPaths.append(path)
-        updateApp(updatedApp)
-    }
-    
-    func removePath(from app: AppConfig, at index: Int) {
-        guard index < app.configPaths.count else { return }
-        var updatedApp = app
-        updatedApp.configPaths.remove(at: index)
-        updateApp(updatedApp)
-    }
-    
-    func editPath(in app: AppConfig, at index: Int, newPath: String) {
-        guard index < app.configPaths.count else { return }
-        var updatedApp = app
-        updatedApp.configPaths[index] = newPath
-        updateApp(updatedApp)
-    }
-    
+
     // MARK: - Selection Management
     
     func toggleSelection(for appId: String) {

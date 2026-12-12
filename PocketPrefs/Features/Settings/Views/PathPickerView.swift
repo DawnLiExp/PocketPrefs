@@ -9,8 +9,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct PathPickerView: View {
-    @Binding var paths: [String]
-    var manager: CustomAppManager
+    let paths: [String]
+    let savePaths: ([String]) throws -> Void
     @State private var showingPicker = false
     @State private var editingPathIndex: Int?
     @State private var editingPathText = ""
@@ -88,8 +88,9 @@ struct PathPickerView: View {
                                 validation: pathValidator.validate(path),
                                 onEdit: { startEditing(index: index, path: path) },
                                 onRemove: {
-                                    paths.remove(at: index)
-                                    pathValidator.invalidate(path)
+                                    var proposed = paths
+                                    proposed.remove(at: index)
+                                    if commit(proposed) { pathValidator.invalidate(path) }
                                 },
                             )
                         }
@@ -111,7 +112,10 @@ struct PathPickerView: View {
         }
         .sheet(item: $editingPathIndex) { _ in
             PathEditSheet(
-                pathText: $editingPathText,
+                pathText: Binding(
+                    get: { editingPathText },
+                    set: { editingPathText = $0; pathValidationError = nil }
+                ),
                 onSave: saveEditedPath,
                 onCancel: {
                     editingPathIndex = nil
@@ -120,7 +124,6 @@ struct PathPickerView: View {
                 validationError: pathValidationError,
             )
         }
-        .onChange(of: editingPathText) { _, _ in pathValidationError = nil }
         .onChange(of: paths) { _, newPaths in
             pathValidator.validateBatch(newPaths)
         }
@@ -135,14 +138,16 @@ struct PathPickerView: View {
             if let url = urls.first {
                 let path = url.path
                 let homePath = NSHomeDirectory()
-                let displayPath = path.hasPrefix(homePath)
+                let displayPath = path.hasPrefix(homePath + "/")
                     ? "~" + path.dropFirst(homePath.count)
                     : path
                 
                 switch ConfigurationPathInput.validate(displayPath, existing: paths) {
                 case .success(let path):
-                    paths.append(path)
-                    pathValidationError = nil
+                    if !commit(paths + [path]) {
+                        editingPathIndex = -1
+                        editingPathText = path
+                    }
                 case .failure(let error):
                     pathValidationError = error.localizedDescription
                 }
@@ -164,19 +169,28 @@ struct PathPickerView: View {
         editingPathText = ""
     }
 
+    private func commit(_ proposed: [String]) -> Bool {
+        do {
+            try savePaths(proposed)
+            pathValidationError = nil
+            return true
+        } catch {
+            pathValidationError = error.localizedDescription
+            return false
+        }
+    }
+
     private func saveEditedPath() {
         guard let editingPathIndex else { return }
         let index = editingPathIndex >= 0 ? editingPathIndex : nil
         switch ConfigurationPathInput.validate(editingPathText, existing: paths, editingIndex: index) {
         case .success(let path):
-            if let index {
-                pathValidator.invalidate(paths[index])
-                paths[index] = path
-            } else {
-                paths.append(path)
-            }
+            var proposed = paths
+            if let index { proposed[index] = path }
+            else { proposed.append(path) }
+            guard commit(proposed) else { return }
+            if let index { pathValidator.invalidate(paths[index]) }
             self.editingPathIndex = nil
-            pathValidationError = nil
         case .failure(let error):
             pathValidationError = error.localizedDescription
         }

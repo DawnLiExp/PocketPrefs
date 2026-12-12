@@ -124,6 +124,7 @@ struct CustomAppDetailView: View {
     let app: AppConfig
     var manager: CustomAppManager
     @State private var editingName = false
+    @State private var saveError: AlertModel?
     @State private var tempName = ""
     @FocusState private var isNameFocused: Bool
     @Environment(\.colorScheme) var colorScheme
@@ -217,7 +218,11 @@ struct CustomAppDetailView: View {
                     .clipShape(RoundedRectangle(cornerRadius: DesignConstants.Layout.cornerRadius))
 
                     // Configuration Paths Section
-                    PathPickerViewWrapper(appId: currentApp.id, manager: manager)
+                    PathPickerView(paths: currentApp.configPaths) { paths in
+                        var updated = currentApp
+                        updated.configPaths = paths
+                        try manager.updateApp(updated)
+                    }
                         .padding()
                         .background(Color.App.tertiaryBackground.color(for: colorScheme).opacity(0.3))
                         .clipShape(RoundedRectangle(cornerRadius: DesignConstants.Layout.cornerRadius))
@@ -225,6 +230,7 @@ struct CustomAppDetailView: View {
                 .padding(20)
             }
         }
+        .bindAlert($saveError)
         .onChange(of: editingName) { _, isEditing in isNameFocused = isEditing }
     }
 
@@ -237,42 +243,17 @@ struct CustomAppDetailView: View {
         guard editingName, !tempName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         var updatedApp = currentApp
         updatedApp.name = tempName
-        manager.updateApp(updatedApp)
-        editingName = false
+        do {
+            try manager.updateApp(updatedApp)
+            editingName = false
+        } catch {
+            saveError = .info(title: String(localized: "Config_Save_Failed"), message: error.localizedDescription)
+        }
     }
 
     private func cancelNameEdit() {
         editingName = false
         tempName = ""
-    }
-}
-
-// MARK: - Path Picker Wrapper
-
-struct PathPickerViewWrapper: View {
-    let appId: String
-    var manager: CustomAppManager
-    
-    private var currentApp: AppConfig? {
-        manager.customApps.first(where: { $0.id == appId })
-    }
-    
-    var body: some View {
-        if currentApp != nil {
-            PathPickerView(
-                paths: Binding(
-                    get: {
-                        manager.customApps.first(where: { $0.id == appId })?.configPaths ?? []
-                    },
-                    set: { newPaths in
-                        guard var updatedApp = manager.customApps.first(where: { $0.id == appId }) else { return }
-                        updatedApp.configPaths = newPaths
-                        manager.updateApp(updatedApp)
-                    },
-                ),
-                manager: manager,
-            )
-        }
     }
 }
 

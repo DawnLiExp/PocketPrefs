@@ -17,11 +17,12 @@ final class ImportExportManager {
     var pendingAlert: AlertModel?
 
     private let logger = Logger(subsystem: "com.me2.PocketPrefs", category: "ImportExport")
-    private let userStore = UserConfigStore.shared
+    private let userStore: UserConfigStore
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    init() {
+    init(userStore: UserConfigStore = .shared) {
+        self.userStore = userStore
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     }
 
@@ -130,9 +131,7 @@ final class ImportExportManager {
                 primaryLabel: String(localized: "Import_Proceed"),
                 style: .confirm,
                 primaryAction: { [weak self] in
-                    Task {
-                        await self?.executeImport(exportData: exportData)
-                    }
+                    self?.executeImport(exportData: exportData)
                 }
             )
         } catch {
@@ -150,16 +149,15 @@ final class ImportExportManager {
         }
     }
 
-    private func executeImport(exportData: ExportData) async {
-        let mergeResult = await mergeImportedApps(exportData.customApps)
-
-        // Wait a tick for userStore events to flush before presenting result.
-        try? await Task.sleep(nanoseconds: 100_000_000)
-
-        showImportResult(mergeResult)
+    func executeImport(exportData: ExportData) {
+        do {
+            showImportResult(try mergeImportedApps(exportData.customApps))
+        } catch {
+            pendingAlert = .info(title: String(localized: "Import_Failed"), message: error.localizedDescription)
+        }
     }
 
-    private func mergeImportedApps(_ importedApps: [AppConfig]) async -> MergeResult {
+    private func mergeImportedApps(_ importedApps: [AppConfig]) throws -> MergeResult {
         var added = 0
         var updated = 0
         var skipped = 0
@@ -205,7 +203,7 @@ final class ImportExportManager {
             }
         }
 
-        userStore.batchUpdate(finalApps)
+        try userStore.batchUpdate(finalApps)
 
         return MergeResult(added: added, updated: updated, skipped: skipped)
     }

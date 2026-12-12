@@ -118,8 +118,8 @@ final class AppListViewModel {
         refreshCachedState(from: coordinator.currentApps)
     }
 
-    func deleteApp(_ app: AppConfig) {
-        coordinator?.deleteApp(app)
+    func deleteApp(_ app: AppConfig) throws {
+        try coordinator?.deleteApp(app)
     }
 
     // MARK: - Private
