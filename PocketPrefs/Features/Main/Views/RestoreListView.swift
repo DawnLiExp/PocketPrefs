@@ -193,13 +193,14 @@ struct RestoreListScrollArea: View {
     var body: some View {
         Group {
             if viewModel.selectedBackup != nil {
-                if viewModel.filteredApps.isEmpty, !viewModel.searchText.isEmpty {
+                let visible = viewModel.filteredApps
+                if visible.isEmpty, !viewModel.searchText.isEmpty {
                     SearchEmptyState(searchText: viewModel.searchText)
                 } else {
                     ScrollViewReader { proxy in
                         ScrollView {
                             LazyVStack(spacing: 8) {
-                                ForEach(viewModel.filteredApps, id: \.id) { app in
+                                ForEach(visible, id: \.id) { app in
                                     RestoreAppItem(
                                         app: app,
                                         viewModel: viewModel,
@@ -211,7 +212,7 @@ struct RestoreListScrollArea: View {
                             .padding(.bottom, 15)
                             .padding(.top, 3)
                         }
-                        .keyboardListNavigation(ids: viewModel.filteredApps.map(\.id), focus: $focusedRowID)
+                        .keyboardListNavigation(ids: visible.map(\.id), focus: $focusedRowID)
                         .onChange(of: focusedRowID) { _, id in
                             if let id { proxy.scrollTo(id) }
                         }

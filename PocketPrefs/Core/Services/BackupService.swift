@@ -5,6 +5,7 @@
 //  Backup operations service with dynamic directory support
 //
 
+import Darwin
 import Foundation
 import os.log
 
@@ -13,8 +14,17 @@ actor BackupService {
     private let fileOps = FileOperationService.shared
     private let baseDirectory: URL?
 
-    init(baseDirectory: URL? = nil) {
+    enum ScanPurpose { case restore, management }
+    private let installed: @Sendable (String) async -> Bool
+
+    init(
+        baseDirectory: URL? = nil,
+        installed: @escaping @Sendable (String) async -> Bool = {
+            await FileOperationService.shared.checkIfAppInstalled(bundleId: $0)
+        }
+    ) {
         self.baseDirectory = baseDirectory
+        self.installed = installed
     }
     
     enum Config {
@@ -167,7 +177,7 @@ actor BackupService {
     // MARK: - Backup Scanning
     
     /// Scans backup directory for existing backups
-    func scanBackups() async -> [BackupInfo] {
+    func scanBackups(for purpose: ScanPurpose = .restore) async -> [BackupInfo] {
         let baseDir = await getBaseDirectory()
         let fileManager = FileManager.default
         
@@ -182,8 +192,10 @@ actor BackupService {
                 .sorted(by: >)
             
             var backups: [BackupInfo] = []
+            var installation: [String: Bool] = [:]
             
             for dirName in backupDirs {
+                guard !Task.isCancelled else { return [] }
                 let backupPath = "\(baseDir)/\(dirName)"
                 
                 var isDirectory: ObjCBool = false
@@ -201,10 +213,13 @@ actor BackupService {
                     date: date,
                 )
                 
-                (backup.apps, backup.scanIssues) = readArchive(at: backupPath)
-                for index in backup.apps.indices {
-                    let id = backup.apps[index].bundleId
-                    backup.apps[index].isCurrentlyInstalled = await fileOps.checkIfAppInstalled(bundleId: id)
+                (backup.apps, backup.scanIssues) = readArchive(at: backupPath, trackDates: purpose == .restore)
+                if purpose == .restore {
+                    for index in backup.apps.indices {
+                        let id = backup.apps[index].bundleId
+                        if installation[id] == nil { installation[id] = await installed(id) }
+                        backup.apps[index].isCurrentlyInstalled = installation[id] == true
+                    }
                 }
                 
                 if !backup.apps.isEmpty || !backup.scanIssues.isEmpty {
@@ -220,34 +235,41 @@ actor BackupService {
     }
     
     /// Preserve readable apps even if a sibling cannot be decoded. Inheriting requires the full list.
-    func readArchive(at path: String) -> (apps: [BackupAppInfo], issues: [String]) {
+    func readArchive(at path: String, trackDates: Bool = false) -> (apps: [BackupAppInfo], issues: [String]) {
         let manager = FileManager.default
-        let root = URL(fileURLWithPath: path, isDirectory: true)
+        let decoder = JSONDecoder()
         var apps: [BackupAppInfo] = []
         var issues: [String] = []
         do {
-            let children = try manager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
-            for directory in children where !directory.lastPathComponent.hasPrefix(".") {
-                let url = directory.appendingPathComponent(BackupManifest.filename)
+            for name in try manager.contentsOfDirectory(atPath: path) where !name.hasPrefix(".") {
+                guard !Task.isCancelled else { break }
+                let directory = "\(path)/\(name)"
+                let manifestPath = "\(directory)/\(BackupManifest.filename)"
                 do {
-                    guard try directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { continue }
-                    let manifest = try JSONDecoder().decode(BackupManifest.self, from: Data(contentsOf: url))
+                    let data = Data(referencing: try NSData(contentsOfFile: manifestPath, options: []))
+                    let manifest = try decoder.decode(BackupManifest.self, from: data)
                     let config = manifest.app
                     let plan = BackupManifest.restorePlan(paths: config.configPaths, mapping: manifest.entries)
                     if plan.entries.isEmpty || !plan.issues.reasons.isEmpty {
-                        issues.append(AppError.invalidBackupFormat(path: url.path).localizedDescription)
+                        issues.append(AppError.invalidBackupFormat(path: manifestPath).localizedDescription)
                     }
                     apps.append(BackupAppInfo(
-                        name: config.name, path: directory.path, bundleId: config.bundleId,
+                        name: config.name, path: directory, bundleId: config.bundleId,
                         configPaths: config.configPaths, isCurrentlyInstalled: false, isSelected: false,
                         category: config.category, backupEntries: manifest.entries,
-                        fileDates: plan.entries.map { entry in
-                            let item = directory.appendingPathComponent(entry.storedName)
-                            return (try? manager.attributesOfItem(atPath: item.path))?[.modificationDate] as? Date
-                        }
+                        fileDates: trackDates ? plan.entries.map { entry in
+                            let item = "\(directory)/\(entry.storedName)"
+                            // Read just the archived entry's mtime, without following a saved symlink.
+                            var metadata = stat()
+                            guard lstat(item, &metadata) == 0 else { return nil }
+                            let time = metadata.st_mtimespec
+                            return Date(timeIntervalSince1970: Double(time.tv_sec) + Double(time.tv_nsec) / 1e9)
+                        } : []
                     ))
                 } catch {
-                    issues.append("\(url.path) — \(error.localizedDescription)")
+                    var isDirectory: ObjCBool = false
+                    if manager.fileExists(atPath: directory, isDirectory: &isDirectory), !isDirectory.boolValue { continue }
+                    issues.append("\(manifestPath) — \(error.localizedDescription)")
                 }
             }
         } catch {

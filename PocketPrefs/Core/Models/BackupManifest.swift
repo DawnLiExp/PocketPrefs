@@ -42,8 +42,11 @@ struct BackupManifest: Codable {
         URL(fileURLWithPath: NSString(string: path).expandingTildeInPath).lastPathComponent
     }
 
+    private static let nameLocale = Locale(identifier: "en_US_POSIX")
+    private static let manifestKey = nameKey(filename)
+
     private static func nameKey(_ name: String) -> String {
-        name.folding(options: .caseInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+        name.folding(options: .caseInsensitive, locale: nameLocale)
     }
 
     private static func isComponent(_ name: String) -> Bool {
@@ -52,7 +55,7 @@ struct BackupManifest: Codable {
 
     static func entries(for paths: [String]) -> [BackupEntry] {
         let originalNames = Set(paths.map { nameKey(basename($0)) })
-        var used = Set([nameKey(filename)])
+        var used = Set([manifestKey])
         var seenPaths: Set<String> = []
         return paths.compactMap { path in
             guard seenPaths.insert(path).inserted else { return nil }
@@ -77,7 +80,8 @@ struct BackupManifest: Codable {
             BackupEntry(originalPath: $0, storedName: basename($0))
         }
         let byPath = Dictionary(grouping: candidates, by: \.originalPath)
-        let byName = Dictionary(grouping: candidates) { nameKey($0.storedName) }
+        var byName = Dictionary(grouping: candidates) { nameKey($0.storedName) }
+        byName.removeValue(forKey: manifestKey)
         let requested = Set(paths)
         var issues = ConfigurationFileIssues()
         for path in byPath.keys.sorted() where !requested.contains(path) {
@@ -87,8 +91,7 @@ struct BackupManifest: Codable {
         let entries = paths.compactMap { path -> BackupEntry? in
             guard visited.insert(path).inserted else { return nil }
             guard let matches = byPath[path], matches.count == 1, let entry = matches.first,
-                  isComponent(entry.storedName), nameKey(entry.storedName) != nameKey(filename),
-                  byName[nameKey(entry.storedName)]?.count == 1 else {
+                  isComponent(entry.storedName), byName[nameKey(entry.storedName)]?.count == 1 else {
                 issues.reasons.append(AppError.invalidBackupFormat(path: path).localizedDescription)
                 return nil
             }

@@ -91,7 +91,7 @@ final class BackupManagementViewModel {
         let scanner = BackupService()
         let manager = BackupManagementService()
         managementService = manager
-        self.scanOperation = scanOperation ?? { await scanner.scanBackups() }
+        self.scanOperation = scanOperation ?? { await scanner.scanBackups(for: .management) }
         self.deleteBackupOperation = deleteBackupOperation ?? { try await manager.deleteBackup($0) }
         self.deleteAppOperation = deleteAppOperation ?? { try await manager.deleteAppFromBackup($0) }
     }
