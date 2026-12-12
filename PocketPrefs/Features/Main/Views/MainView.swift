@@ -11,7 +11,6 @@ struct MainView: View {
     @State private var themeManager = ThemeManager.shared
     @State private var currentMode: AppMode = .backup
     @State private var selectedAppID: String?
-    @State private var showingRestorePicker = false
     @Environment(\.colorScheme) var colorScheme
     @Environment(MainCoordinator.self) private var coordinator
     
@@ -115,7 +114,6 @@ struct MainView: View {
             DetailContainerView(
                 selectedApp: coordinator.app(withID: selectedAppID),
                 currentMode: currentMode,
-                showingRestorePicker: $showingRestorePicker,
             )
             .frame(maxWidth: .infinity)
         }
@@ -125,10 +123,7 @@ struct MainView: View {
     private var listView: some View {
         switch currentMode {
         case .backup:
-            AppListView(
-                selectedAppID: $selectedAppID,
-                currentMode: currentMode,
-            )
+            AppListView(selectedAppID: $selectedAppID)
         case .restore:
             RestoreListView()
         }

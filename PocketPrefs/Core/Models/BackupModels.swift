@@ -104,49 +104,13 @@ enum BackupMode {
     case incremental(BackupInfo)
 }
 
-struct BackupResult {
+struct TransferResult {
     var notice: String? = nil
     let successCount: Int
     let failedApps: [(name: String, error: Error)]
     let totalProcessed: Int
 
-    var isCompleteSuccess: Bool {
-        failedApps.isEmpty && successCount > 0
-    }
-
-    var statusMessage: String {
-        if isCompleteSuccess {
-            return String(localized: "Backup_Success_Message", defaultValue: "✅ Backup complete! Successfully backed up \(successCount) app configurations")
-        } else if failedApps.isEmpty, successCount == 0 {
-            return String(localized: "Backup_No_Apps_Processed", defaultValue: "No app configurations were backed up")
-        } else {
-            let failedNames = failedApps.map(\.name).joined(separator: ", ")
-            return String(localized: "Backup_Partial_Success_Message", defaultValue: "⚠️ Backup complete. Success: \(successCount), Failed: \(failedNames)")
-        }
-    }
-}
-
-// MARK: - Restore Operation Result
-
-struct RestoreResult {
-    let successCount: Int
-    let failedApps: [(name: String, error: Error)]
-    let totalProcessed: Int
-
-    var isCompleteSuccess: Bool {
-        failedApps.isEmpty && successCount > 0
-    }
-
-    var statusMessage: String {
-        if isCompleteSuccess {
-            return String(localized: "Restore_Success_Message", defaultValue: "✅ Restore complete! Successfully restored \(successCount) app configurations")
-        } else if failedApps.isEmpty, successCount == 0 {
-            return String(localized: "Restore_No_Apps_Processed", defaultValue: "No app configurations were restored")
-        } else {
-            let failedNames = failedApps.map(\.name).joined(separator: ", ")
-            return String(localized: "Restore_Partial_Success_Message", defaultValue: "⚠️ Restore complete. Success: \(successCount), Failed: \(failedNames)")
-        }
-    }
+    var isCompleteSuccess: Bool { failedApps.isEmpty && successCount > 0 }
 }
 
 struct OperationSummary: Identifiable {
@@ -170,7 +134,7 @@ struct OperationSummary: Identifiable {
     let successCount: Int
     let totalProcessed: Int
     let failures: [Failure]
-    var notice: String?
+    let notice: String?
 
     var partialAppCount: Int { failures.count(where: \.hasCopiedFiles) }
 
@@ -180,16 +144,9 @@ struct OperationSummary: Identifiable {
         return successCount > 0 || partialAppCount > 0 ? .partialFailure : .failure
     }
 
-    init(backup result: BackupResult) {
-        kind = .backup
+    init(kind: Kind, result: TransferResult) {
+        self.kind = kind
         notice = result.notice
-        successCount = result.successCount
-        totalProcessed = result.totalProcessed
-        failures = result.failedApps.map { Failure(name: $0.name, error: $0.error) }
-    }
-
-    init(restore result: RestoreResult) {
-        kind = .restore
         successCount = result.successCount
         totalProcessed = result.totalProcessed
         failures = result.failedApps.map { Failure(name: $0.name, error: $0.error) }

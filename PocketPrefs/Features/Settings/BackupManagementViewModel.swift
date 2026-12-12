@@ -33,8 +33,6 @@ final class BackupManagementViewModel {
     /// Right-column app-level multi-selection (used for batch delete).
     var selectedDetailAppIds: Set<String> = []
 
-    /// Inline delete confirmation for a backup row (left column).
-    var pendingDeleteBackupId: String?
     var pendingAlert: AlertModel?
 
     // MARK: - Size Caches
@@ -109,8 +107,6 @@ final class BackupManagementViewModel {
 
         selectedDetailAppIds.removeAll()
 
-        pendingDeleteBackupId = nil
-
         await computeBackupSizes()
 
         if let detail = detailBackup {
@@ -155,11 +151,10 @@ final class BackupManagementViewModel {
         }
     }
 
-    /// Switches the right-column detail view; resets both pending-delete and app selection.
+    /// Switches the right-column detail view; resets app selection.
     func selectDetailBackup(_ backup: BackupInfo) {
         guard canChangeSelection else { return }
         detailBackupId = backup.id
-        pendingDeleteBackupId = nil
         selectedDetailAppIds.removeAll()
         Task { await computeAppSizes(for: backup) }
     }
@@ -178,34 +173,6 @@ final class BackupManagementViewModel {
     func clearDetailSelection() {
         guard canChangeSelection else { return }
         selectedDetailAppIds.removeAll()
-    }
-
-    // MARK: - Delete Backup (left-column inline two-step)
-
-    func handleDeleteBackup(_ backup: BackupInfo) async {
-        guard canChangeSelection else { return }
-        if pendingDeleteBackupId == backup.id {
-            isDeleting = true
-            defer { isDeleting = false }
-            do {
-                try await deleteBackupOperation(backup)
-                backupSizeCache.removeValue(forKey: backup.id)
-                pendingDeleteBackupId = nil
-                await loadBackups()
-            } catch {
-                logger.error("Delete backup failed: \(error)")
-                pendingAlert = AlertModel.info(
-                    title: String(localized: "Error"),
-                    message: error.localizedDescription
-                )
-            }
-        } else {
-            pendingDeleteBackupId = backup.id
-        }
-    }
-
-    func resetPendingDeleteBackup() {
-        pendingDeleteBackupId = nil
     }
 
     // MARK: - Batch Delete Apps (right-column confirmation)

@@ -47,12 +47,12 @@ actor BackupService {
         apps: [AppConfig],
         mode: BackupMode = .regular,
         onProgress: ProgressHandler? = nil,
-    ) async -> BackupResult {
+    ) async -> TransferResult {
         let selectedApps = apps.filter { $0.isSelected && $0.isInstalled }
         
         guard !selectedApps.isEmpty else {
             logger.error("No apps selected for backup")
-            return BackupResult(successCount: 0, failedApps: [], totalProcessed: 0)
+            return TransferResult(successCount: 0, failedApps: [], totalProcessed: 0)
         }
         
         await onProgress?(.idle)
@@ -61,7 +61,7 @@ actor BackupService {
         if case .incremental(let baseBackup) = mode {
             guard validateIncrementalBase(baseBackup) else {
                 let notice = String(localized: "Incremental_Reselect_Base") + "\n" + baseBackup.path
-                return BackupResult(notice: notice, successCount: 0, failedApps: [], totalProcessed: 0)
+                return TransferResult(notice: notice, successCount: 0, failedApps: [], totalProcessed: 0)
             }
             let selectedIDs = Set(selectedApps.map(\.bundleId))
             work = baseBackup.apps.filter { !selectedIDs.contains($0.bundleId) }.map(BackupWork.inherit)
@@ -75,7 +75,7 @@ actor BackupService {
             // A timestamp collision must not append apps to a pre-existing archive.
             try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
         } catch {
-            return BackupResult(
+            return TransferResult(
                 successCount: 0, failedApps: work.map { ($0.name, error) }, totalProcessed: work.count
             )
         }
@@ -98,7 +98,7 @@ actor BackupService {
                 message: String(localized: "Backup_Progress_Message", defaultValue: "Backing up \(item.name)...")
             ))
         }
-        return BackupResult(
+        return TransferResult(
             successCount: work.count - failedApps.count, failedApps: failedApps, totalProcessed: work.count
         )
     }

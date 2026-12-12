@@ -212,7 +212,7 @@ final class MainCoordinator {
         apps: [AppConfig],
         mode: BackupMode,
         onProgress: @escaping ProgressHandler,
-    ) async -> BackupResult {
+    ) async -> TransferResult {
         await onProgress(ProgressUpdate(
             fraction: 0.0,
             message: String(localized: "Backup_Starting", defaultValue: "Starting configuration backup..."),
@@ -224,7 +224,6 @@ final class MainCoordinator {
             onProgress: onProgress,
         )
         
-        await onProgress(.completed(message: result.statusMessage))
         await scanBackups()
         return result
     }
@@ -233,7 +232,7 @@ final class MainCoordinator {
         backup: BackupInfo,
         createBackupBeforeRestore: Bool,
         onProgress: @escaping ProgressHandler,
-    ) async -> RestoreResult {
+    ) async -> TransferResult {
         await onProgress(ProgressUpdate(
             fraction: 0.0,
             message: String(localized: "Restore_Starting", defaultValue: "Starting configuration restore..."),
@@ -245,7 +244,6 @@ final class MainCoordinator {
             onProgress: onProgress,
         )
         
-        await onProgress(.completed(message: result.statusMessage))
         await loadApps()
         return result
     }

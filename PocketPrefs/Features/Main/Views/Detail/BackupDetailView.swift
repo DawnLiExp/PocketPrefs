@@ -11,17 +11,12 @@ import SwiftUI
 
 struct AppDetailView: View {
     let app: AppConfig
-    let currentMode: MainView.AppMode
-    @Binding var showingRestorePicker: Bool
     var viewModel: DetailViewModel
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
         VStack(spacing: 0) {
-            AppDetailHeader(
-                app: app,
-                currentMode: currentMode,
-            )
+            AppDetailHeader(app: app)
 
             ScrollView {
                 LazyVStack(spacing: 8) {

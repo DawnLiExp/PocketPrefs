@@ -67,7 +67,7 @@ struct BackupRoundTripTests {
         let result = await service.performBackup(apps: [
             app("partial", paths: [good, missing, unreadable]), app("missing", paths: [missing]), app("empty", paths: [])
         ])
-        let summary = OperationSummary(backup: result)
+        let summary = OperationSummary(kind: .backup, result: result)
         #expect(summary.status == .partialFailure)
         #expect(summary.successCount == 0 && summary.partialAppCount == 1)
         #expect(summary.failures.count == 3)
@@ -107,7 +107,7 @@ struct BackupRoundTripTests {
         try write("current first", to: first)
         try write("current second", to: second)
         let result = await RestoreService().performRestore(backup: selected(backup))
-        #expect(OperationSummary(restore: result).status == .partialFailure)
+        #expect(OperationSummary(kind: .restore, result: result).status == .partialFailure)
         #expect(result.failedApps.first?.error.localizedDescription.contains(second.path) == true)
         #expect(try Data(contentsOf: first) == Data("first".utf8))
         #expect(try Data(contentsOf: second) == Data("current second".utf8))
@@ -133,7 +133,7 @@ struct BackupRoundTripTests {
         #expect(snapshot.apps.first?.backupEntries == nil)
         let result = await RestoreService().performRestore(backup: selected(snapshot))
         let status: OperationSummary.Status = names == ["prefs"] ? .success : (names.contains("other") ? .partialFailure : .failure)
-        #expect(OperationSummary(restore: result).status == status)
+        #expect(OperationSummary(kind: .restore, result: result).status == status)
         for (path, name) in zip(targets, names) {
             let expected = name == "other" ? "other bytes" : (names == ["prefs"] ? "legacy bytes" : "existing")
             #expect(try Data(contentsOf: path) == Data(expected.utf8))
@@ -204,7 +204,7 @@ struct BackupRoundTripTests {
         try write("changed", to: other)
 
         let result = await RestoreService().performRestore(backup: selected(backup), createBackupBeforeRestore: keepPrevious)
-        let summary = OperationSummary(restore: result)
+        let summary = OperationSummary(kind: .restore, result: result)
         #expect(summary.status == .partialFailure)
         #expect(summary.partialAppCount == 1)
         #expect(summary.failures.count == 2)
@@ -251,7 +251,7 @@ struct BackupRoundTripTests {
             #expect(try Data(contentsOf: a) == Data("a".utf8))
         }
         let result = await incremental.performBackup(apps: [update], mode: .incremental(original))
-        let summary = OperationSummary(backup: result)
+        let summary = OperationSummary(kind: .backup, result: result)
         #expect(summary.status == .notPerformed)
         #expect(summary.notice?.contains(original.path) == true)
         #expect(!FileManager.default.fileExists(atPath: output.path))

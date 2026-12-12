@@ -8,10 +8,10 @@ struct OperationResultTests {
     @Test("成功、部分失败、全部失败、零处理分类与原因")
     func classifyResults() {
         let error = NSError(domain: "test", code: 1, userInfo: [NSLocalizedDescriptionKey: "Read denied"])
-        let success = OperationSummary(backup: BackupResult(successCount: 2, failedApps: [], totalProcessed: 2))
-        let partial = OperationSummary(backup: BackupResult(successCount: 1, failedApps: [("Beta", error)], totalProcessed: 2))
-        let failure = OperationSummary(restore: RestoreResult(successCount: 0, failedApps: [("Beta", error)], totalProcessed: 1))
-        let empty = OperationSummary(restore: RestoreResult(successCount: 0, failedApps: [], totalProcessed: 0))
+        let success = OperationSummary(kind: .backup, result: TransferResult(successCount: 2, failedApps: [], totalProcessed: 2))
+        let partial = OperationSummary(kind: .backup, result: TransferResult(successCount: 1, failedApps: [("Beta", error)], totalProcessed: 2))
+        let failure = OperationSummary(kind: .restore, result: TransferResult(successCount: 0, failedApps: [("Beta", error)], totalProcessed: 1))
+        let empty = OperationSummary(kind: .restore, result: TransferResult(successCount: 0, failedApps: [], totalProcessed: 0))
         #expect(success.status == .success)
         #expect(partial.status == .partialFailure)
         #expect(failure.status == .failure)
@@ -34,9 +34,9 @@ struct OperationResultTests {
             invocations += 1
             capturedSelection = apps.first?.isSelected == true
             await progress(ProgressUpdate(fraction: 0.5, message: "Working"))
-            await progress(.completed(message: "Finished"))
+            await progress(.finished)
             await gate.suspend()
-            return BackupResult(successCount: 1, failedApps: [], totalProcessed: 1)
+            return TransferResult(successCount: 1, failedApps: [], totalProcessed: 1)
         })
         model.requestBackup()
         #expect(model.isProcessing)
@@ -73,7 +73,7 @@ struct OperationResultTests {
         let model = MainViewModel(coordinator: coordinator, restoreOperation: { value, createBackup, _ in
             capturedPreference = createBackup
             capturedSelectedCount = value.apps.count(where: \.isSelected)
-            return RestoreResult(successCount: 1, failedApps: [], totalProcessed: 1)
+            return TransferResult(successCount: 1, failedApps: [], totalProcessed: 1)
         }, restoreBackupPreference: { preference.value })
         let otherWindow = MainViewModel(coordinator: coordinator)
         model.requestRestore()
@@ -112,7 +112,7 @@ struct OperationResultTests {
         var captured: String?
         let model = MainViewModel(coordinator: coordinator, backupOperation: { _, mode, _ in
             if case .incremental(let base) = mode { captured = base.id }
-            return BackupResult(successCount: 1, failedApps: [], totalProcessed: 1)
+            return TransferResult(successCount: 1, failedApps: [], totalProcessed: 1)
         })
         model.isIncrementalMode = true
         #expect(model.incrementalBaseBackup?.id == "first")

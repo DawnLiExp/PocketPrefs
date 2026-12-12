@@ -9,7 +9,7 @@ struct RestoreReplacementTests {
         try Data(value.utf8).write(to: file)
     }
 
-    private func restore(_ source: URL, to target: URL, keepPrevious: Bool) async -> RestoreResult {
+    private func restore(_ source: URL, to target: URL, keepPrevious: Bool) async -> TransferResult {
         let folder = source.deletingLastPathComponent()
         let app = BackupAppInfo(
             name: "Editor", path: folder.path, bundleId: "test.editor", configPaths: [target.path],
@@ -38,7 +38,7 @@ struct RestoreReplacementTests {
 
         let result = await restore(source, to: current, keepPrevious: keepPrevious)
 
-        #expect(OperationSummary(restore: result).status == .failure)
+        #expect(OperationSummary(kind: .restore, result: result).status == .failure)
         #expect(result.successCount == 0 && result.failedApps.count == 1)
         #expect(try Data(contentsOf: current.appending(path: "only")) == Data("current".utf8))
         #expect(try Data(contentsOf: previous.appending(path: "only")) == Data("previous".utf8))
@@ -86,7 +86,7 @@ struct RestoreReplacementTests {
 
         let result = await restore(source, to: current, keepPrevious: true)
 
-        #expect(OperationSummary(restore: result).status == .failure)
+        #expect(OperationSummary(kind: .restore, result: result).status == .failure)
         #expect(try Data(contentsOf: current) == Data("current".utf8))
         #expect(try Data(contentsOf: previous) == Data("previous".utf8))
     }
@@ -106,7 +106,7 @@ struct RestoreReplacementTests {
         try FileManager.default.removeItem(at: source)
         try write("later edit", to: target)
         let missing = await restore(source, to: target, keepPrevious: false)
-        #expect(OperationSummary(restore: missing).status == .failure)
+        #expect(OperationSummary(kind: .restore, result: missing).status == .failure)
         #expect(try Data(contentsOf: target) == Data("later edit".utf8))
     }
 

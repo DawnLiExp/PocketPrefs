@@ -1237,38 +1237,6 @@
         }
       }
     },
-    "Backup_No_Apps_Processed" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No app configurations were backed up"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有备份任何应用配置"
-          }
-        }
-      }
-    },
-    "Backup_Partial_Success_Message" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⚠️ Backup complete. Success: %d, Failed: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⚠️ 备份完成。成功: %d 个，失败: %@"
-          }
-        }
-      }
-    },
     "Backup_Progress_Message" : {
       "localizations" : {
         "en" : {
@@ -1298,22 +1266,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在备份配置…"
-          }
-        }
-      }
-    },
-    "Backup_Success_Message" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "✅ Backup complete! Successfully backed up %d app configurations"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "✅ 备份完成！成功备份了 %d 个应用配置"
           }
         }
       }
@@ -2533,38 +2485,6 @@
         }
       }
     },
-    "Restore_No_Apps_Processed" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No app configurations were restored"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有恢复任何应用配置"
-          }
-        }
-      }
-    },
-    "Restore_Partial_Success_Message" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⚠️ Restore complete. Success: %d, Failed: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⚠️ 恢复完成。成功: %d 个，失败: %@"
-          }
-        }
-      }
-    },
     "Restore_Progress_Message" : {
       "localizations" : {
         "en" : {
@@ -2611,22 +2531,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在恢复配置…"
-          }
-        }
-      }
-    },
-    "Restore_Success_Message" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "✅ Restore complete! Successfully restored %d app configurations"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "✅ 恢复完成！成功恢复了 %d 个应用配置"
           }
         }
       }

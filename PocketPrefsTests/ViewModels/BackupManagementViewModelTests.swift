@@ -208,12 +208,11 @@ struct BackupManagementViewModelTests {
 
     // MARK: - selectDetailBackup
 
-    @Test("selectDetailBackup：更新 detailBackup，重置 selectedDetailAppIds 和 pendingDeleteBackupId")
+    @Test("selectDetailBackup：更新 detailBackup，重置 selectedDetailAppIds")
     func selectDetailBackup() {
         let vm = BackupManagementViewModel()
         // Pre-populate dirty state
         vm.selectedDetailAppIds.insert("/tmp/backup-a/AppX")
-        vm.pendingDeleteBackupId = "/tmp/backup-pending"
 
         // IMPORTANT: detailBackup is a computed property derived from backups array.
         // Must add backup to backups before calling selectDetailBackup, otherwise
@@ -224,6 +223,5 @@ struct BackupManagementViewModelTests {
 
         #expect(vm.detailBackup == backup)
         #expect(vm.selectedDetailAppIds.isEmpty)
-        #expect(vm.pendingDeleteBackupId == nil)
     }
 }

@@ -23,12 +23,12 @@ actor RestoreService {
         backup: BackupInfo,
         createBackupBeforeRestore: Bool = true,
         onProgress: ProgressHandler? = nil,
-    ) async -> RestoreResult {
+    ) async -> TransferResult {
         let selectedApps = backup.apps.filter(\.isSelected)
         
         guard !selectedApps.isEmpty else {
             logger.warning("No apps selected for restore")
-            return RestoreResult(successCount: 0, failedApps: [], totalProcessed: 0)
+            return TransferResult(successCount: 0, failedApps: [], totalProcessed: 0)
         }
         
         logger.info("Starting restore: \(selectedApps.count) apps")
@@ -72,7 +72,7 @@ actor RestoreService {
                 message: String(localized: "Restore_Progress_Message", defaultValue: "Restoring \(plan.app.name)...")
             ))
         }
-        return RestoreResult(successCount: successCount, failedApps: failedApps, totalProcessed: plans.count)
+        return TransferResult(successCount: successCount, failedApps: failedApps, totalProcessed: plans.count)
     }
 }
 

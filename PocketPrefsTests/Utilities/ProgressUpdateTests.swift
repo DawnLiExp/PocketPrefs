@@ -97,7 +97,7 @@ struct OperationProgressTests {
         progress.receive(ProgressUpdate(fraction: 0.5), at: start)
         let update = start + .milliseconds(250)
         #expect(progress.value(at: update) == 0.25)
-        let result = OperationSummary(backup: BackupResult(successCount: 2, failedApps: [], totalProcessed: 2))
+        let result = OperationSummary(kind: .backup, result: TransferResult(successCount: 2, failedApps: [], totalProcessed: 2))
         let deadline = progress.finish(with: result, at: update, reduceMotion: false)
         #expect(deadline == start + .milliseconds(1600))
         #expect(progress.completionMessage?.contains("2") == true)
@@ -116,7 +116,7 @@ struct OperationProgressTests {
         let finish = start + .seconds(3)
         #expect(progress.messages.map(\.text) == ["Start", "Beta"])
         #expect(progress.value(at: finish) == 0.4)
-        let result = OperationSummary(restore: RestoreResult(successCount: 5, failedApps: [], totalProcessed: 5))
+        let result = OperationSummary(kind: .restore, result: TransferResult(successCount: 5, failedApps: [], totalProcessed: 5))
         let deadline = progress.finish(with: result, at: finish, reduceMotion: false)
         #expect(deadline == finish + .milliseconds(780))
         #expect(progress.completionMessage?.contains("5") == true)
@@ -128,7 +128,7 @@ struct OperationProgressTests {
     func reducedMotion() {
         let start = ContinuousClock.now
         var progress = OperationProgress(now: start)
-        let result = OperationSummary(restore: RestoreResult(successCount: 1, failedApps: [], totalProcessed: 1))
+        let result = OperationSummary(kind: .restore, result: TransferResult(successCount: 1, failedApps: [], totalProcessed: 1))
         let deadline = progress.finish(with: result, at: start, reduceMotion: true)
         #expect(deadline == start + .milliseconds(600))
         #expect(progress.target == 1)
@@ -139,9 +139,9 @@ struct OperationProgressTests {
     func issuesStayVisible() {
         let error = CocoaError(.fileReadNoPermission)
         let results = [
-            OperationSummary(backup: BackupResult(successCount: 1, failedApps: [("Beta", error)], totalProcessed: 2)),
-            OperationSummary(restore: RestoreResult(successCount: 0, failedApps: [("Beta", error)], totalProcessed: 1)),
-            OperationSummary(restore: RestoreResult(successCount: 0, failedApps: [], totalProcessed: 0)),
+            OperationSummary(kind: .backup, result: TransferResult(successCount: 1, failedApps: [("Beta", error)], totalProcessed: 2)),
+            OperationSummary(kind: .restore, result: TransferResult(successCount: 0, failedApps: [("Beta", error)], totalProcessed: 1)),
+            OperationSummary(kind: .restore, result: TransferResult(successCount: 0, failedApps: [], totalProcessed: 0)),
         ]
         for result in results {
             var progress = OperationProgress()

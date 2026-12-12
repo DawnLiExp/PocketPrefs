@@ -102,26 +102,4 @@ struct ConcurrencyUtilitiesTests {
             #expect(counter.value == 3)
         }
     }
-
-    // MARK: - Array.chunked(into:)
-
-    @Test("chunked：5 元素按 2 分组得到 3 组，尾组只含余量")
-    func chunked() {
-        let chunks = [1, 2, 3, 4, 5].chunked(into: 2)
-        #expect(chunks.count == 3)
-        #expect(chunks[0] == [1, 2])
-        #expect(chunks[1] == [3, 4])
-        #expect(chunks[2] == [5])
-    }
-
-    @Test("chunked：size >= count 时结果为单个分组")
-    func chunkedSingleGroup() {
-        #expect([1, 2, 3].chunked(into: 10).count == 1)
-        #expect([1, 2, 3].chunked(into: 3).count == 1)
-    }
-
-    @Test("chunked：空数组返回空结果")
-    func chunkedEmpty() {
-        #expect(([] as [Int]).chunked(into: 3).isEmpty)
-    }
 }

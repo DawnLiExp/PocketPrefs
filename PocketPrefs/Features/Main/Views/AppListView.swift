@@ -9,7 +9,6 @@ import SwiftUI
 
 struct AppListView: View {
     @Binding var selectedAppID: String?
-    let currentMode: MainView.AppMode
     @Environment(MainCoordinator.self) private var coordinator
     @Environment(MainViewModel.self) private var mainViewModel
 
@@ -18,7 +17,6 @@ struct AppListView: View {
             coordinator: coordinator,
             mainViewModel: mainViewModel,
             selectedAppID: $selectedAppID,
-            currentMode: currentMode,
         )
     }
 }
@@ -26,7 +24,6 @@ struct AppListView: View {
 private struct AppListContent: View {
     let mainViewModel: MainViewModel
     @Binding var selectedAppID: String?
-    let currentMode: MainView.AppMode
     @State private var viewModel: AppListViewModel
     @State private var appPendingDeletion: AppConfig?
     @State private var saveError: AlertModel?
@@ -36,11 +33,9 @@ private struct AppListContent: View {
         coordinator: MainCoordinator,
         mainViewModel: MainViewModel,
         selectedAppID: Binding<String?>,
-        currentMode: MainView.AppMode,
     ) {
         self.mainViewModel = mainViewModel
         self._selectedAppID = selectedAppID
-        self.currentMode = currentMode
         self._viewModel = State(wrappedValue: AppListViewModel(coordinator: coordinator))
     }
 
@@ -67,7 +62,6 @@ private struct AppListContent: View {
                                         app: app,
                                         isSelected: selectedAppID == app.id,
                                         viewModel: viewModel,
-                                        currentMode: currentMode,
                                         onDelete: { appPendingDeletion = app },
                                         focus: $focusedRowID,
                                     ) {
@@ -392,7 +386,6 @@ struct AppListItem: View {
     let app: AppConfig
     let isSelected: Bool
     let viewModel: AppListViewModel
-    let currentMode: MainView.AppMode
     let onDelete: () -> Void
     let focus: FocusState<String?>.Binding
     let onTap: () -> Void
@@ -418,7 +411,7 @@ struct AppListItem: View {
             .toggleStyle(CustomCheckboxToggleStyle())
             .labelsHidden()
             .accessibilityLabel(Text(app.name))
-            .disabled(currentMode == .backup ? !app.isInstalled : false)
+            .disabled(!app.isInstalled)
 
             Button(action: onTap) {
                 HStack(spacing: 5) {
@@ -436,7 +429,7 @@ struct AppListItem: View {
                         Text(app.name)
                             .font(DesignConstants.Typography.headline)
                             .foregroundColor(
-                                app.isInstalled || currentMode == .restore
+                                app.isInstalled
                                     ? Color.App.primary.color(for: colorScheme) : Color.App.secondary.color(for: colorScheme)
                             )
                             .lineLimit(1)
@@ -448,7 +441,7 @@ struct AppListItem: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                             Spacer(minLength: 4)
-                            if currentMode == .backup, !app.isInstalled {
+                            if !app.isInstalled {
                                 StatusBadge(
                                     text: String(localized: "AppList_App_Status_Not_Installed", defaultValue: "Not Installed"),
                                     color: Color.App.notInstalled.color(for: colorScheme), style: .compact)

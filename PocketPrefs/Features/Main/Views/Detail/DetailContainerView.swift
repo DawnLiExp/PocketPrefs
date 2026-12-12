@@ -10,7 +10,6 @@ import SwiftUI
 struct DetailContainerView: View {
     let selectedApp: AppConfig?
     let currentMode: MainView.AppMode
-    @Binding var showingRestorePicker: Bool
     @Environment(MainCoordinator.self) private var coordinator
     @Environment(MainViewModel.self) private var mainViewModel
     @State private var returningToDetail = false
@@ -22,7 +21,6 @@ struct DetailContainerView: View {
             coordinator: coordinator,
             mainViewModel: mainViewModel,
             currentMode: currentMode,
-            showingRestorePicker: $showingRestorePicker,
         )
         .transaction { transaction in
             // IMPORTANT: detail content must not inherit selection animations; animating text/layout changes causes visible ghosting when switching apps.
@@ -56,7 +54,6 @@ struct DetailContainerView: View {
 private struct DetailContent: View {
     let selectedApp: AppConfig?
     let currentMode: MainView.AppMode
-    @Binding var showingRestorePicker: Bool
     @State private var viewModel: DetailViewModel
 
     init(
@@ -64,11 +61,9 @@ private struct DetailContent: View {
         coordinator: MainCoordinator,
         mainViewModel: MainViewModel,
         currentMode: MainView.AppMode,
-        showingRestorePicker: Binding<Bool>,
     ) {
         self.selectedApp = selectedApp
         self.currentMode = currentMode
-        self._showingRestorePicker = showingRestorePicker
         self._viewModel = State(wrappedValue: DetailViewModel(
             coordinator: coordinator,
             mainViewModel: mainViewModel
@@ -80,8 +75,6 @@ private struct DetailContent: View {
             if let app = selectedApp {
                 AppDetailView(
                     app: app,
-                    currentMode: currentMode,
-                    showingRestorePicker: $showingRestorePicker,
                     viewModel: viewModel,
                 )
             } else {

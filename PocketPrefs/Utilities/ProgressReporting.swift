@@ -49,19 +49,6 @@ struct ProgressUpdate: Equatable {
         }
         self.message = message
     }
-
-    // MARK: Legacy Static Factories (kept for call-sites that pass a message)
-
-    /// Create an initial (0%) progress update - prefer `.idle` when no message is needed.
-    @available(*, deprecated, renamed: "idle")
-    static func initial() -> ProgressUpdate {
-        .idle
-    }
-
-    /// Create a completion (100%) update with an optional status message.
-    static func completed(message: String? = nil) -> ProgressUpdate {
-        ProgressUpdate(fraction: 1.0, message: message)
-    }
 }
 
 // MARK: - Progress Handler

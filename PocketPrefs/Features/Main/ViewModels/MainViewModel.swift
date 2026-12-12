@@ -35,8 +35,8 @@ final class MainViewModel {
     // MARK: - Dependencies
     
     private let coordinator: MainCoordinator
-    typealias BackupOperation = @MainActor ([AppConfig], BackupMode, @escaping ProgressHandler) async -> BackupResult
-    typealias RestoreOperation = @MainActor (BackupInfo, Bool, @escaping ProgressHandler) async -> RestoreResult
+    typealias BackupOperation = @MainActor ([AppConfig], BackupMode, @escaping ProgressHandler) async -> TransferResult
+    typealias RestoreOperation = @MainActor (BackupInfo, Bool, @escaping ProgressHandler) async -> TransferResult
     @ObservationIgnored private let backupOperation: BackupOperation
     @ObservationIgnored private let restoreOperation: RestoreOperation
     @ObservationIgnored private let restoreBackupPreference: @MainActor () -> Bool
@@ -97,7 +97,7 @@ final class MainViewModel {
         var mode = BackupMode.regular
         if isIncrementalMode {
             guard let base = incrementalBaseBackup else {
-                operationResult = OperationSummary(backup: BackupResult(
+                operationResult = OperationSummary(kind: .backup, result: TransferResult(
                     notice: String(localized: "Incremental_Reselect_Base"),
                     successCount: 0, failedApps: [], totalProcessed: 0
                 ))
@@ -106,7 +106,7 @@ final class MainViewModel {
             mode = .incremental(base)
         }
         startOperation { [backupOperation] progress in
-            OperationSummary(backup: await backupOperation(apps, mode, progress))
+            OperationSummary(kind: .backup, result: await backupOperation(apps, mode, progress))
         }
     }
     
@@ -114,14 +114,15 @@ final class MainViewModel {
     func requestRestore() {
         guard !isProcessing, operationResult == nil else { return }
         guard let backup = coordinator.currentSelectedBackup else {
-            var summary = OperationSummary(restore: RestoreResult(successCount: 0, failedApps: [], totalProcessed: 0))
-            summary.notice = String(localized: "Operation_Result_Missing_Backup")
-            operationResult = summary
+            operationResult = OperationSummary(kind: .restore, result: TransferResult(
+                notice: String(localized: "Operation_Result_Missing_Backup"),
+                successCount: 0, failedApps: [], totalProcessed: 0
+            ))
             return
         }
         let createBackup = restoreBackupPreference()
         startOperation { [restoreOperation] progress in
-            OperationSummary(restore: await restoreOperation(backup, createBackup, progress))
+            OperationSummary(kind: .restore, result: await restoreOperation(backup, createBackup, progress))
         }
     }
 

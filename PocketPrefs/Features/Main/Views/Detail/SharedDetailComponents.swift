@@ -12,13 +12,12 @@ import SwiftUI
 
 struct AppDetailHeader: View {
     let app: AppConfig
-    let currentMode: MainView.AppMode
     @Environment(\.colorScheme) var colorScheme
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Image(systemName: currentMode == .backup ? "arrow.up.circle" : "arrow.down.circle")
+                Image(systemName: "arrow.up.circle")
                     .font(.system(size: 24))
                     .foregroundColor(Color.App.accent.color(for: colorScheme))
                 
@@ -38,21 +37,19 @@ struct AppDetailHeader: View {
                 
                 Spacer()
                 
-                if currentMode == .backup {
-                    if app.isInstalled {
-                        StatusBadge(
-                            text: String(localized: "Detail_App_Status_Installed", defaultValue: "Installed"),
-                            color: Color.App.success.color(for: colorScheme)
-                        )
-                    } else {
-                        StatusBadge(
-                            text: String(localized: "Detail_App_Status_Not_Installed", defaultValue: "Not Installed"),
-                            color: Color.App.warning.color(for: colorScheme)
-                        )
-                    }
+                if app.isInstalled {
+                    StatusBadge(
+                        text: String(localized: "Detail_App_Status_Installed", defaultValue: "Installed"),
+                        color: Color.App.success.color(for: colorScheme)
+                    )
+                } else {
+                    StatusBadge(
+                        text: String(localized: "Detail_App_Status_Not_Installed", defaultValue: "Not Installed"),
+                        color: Color.App.warning.color(for: colorScheme)
+                    )
                 }
             }
-            
+
             Text(String(localized: "AppList_App_Config_Paths_Count", defaultValue: "\(app.configPaths.count) config paths"))
                 .font(DesignConstants.Typography.body)
                 .foregroundColor(Color.App.secondary.color(for: colorScheme))
