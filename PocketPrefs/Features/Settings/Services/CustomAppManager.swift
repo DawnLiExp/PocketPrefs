@@ -13,68 +13,37 @@ import os.log
 @Observable
 @MainActor
 final class CustomAppManager {
-    var customApps: [AppConfig] = []
+    private(set) var customApps: [AppConfig] = []
     var selectedApp: AppConfig?
     var selectedAppIds: Set<String> = []
     var newlyAddedAppId: String?
     var pendingRevealAppId: String?
     
     private let logger = Logger(subsystem: "com.me2.PocketPrefs", category: "CustomAppManager")
-    let userStore = UserConfigStore.shared
-    @ObservationIgnored
-    private var eventTask: Task<Void, Never>?
+    let userStore: UserConfigStore
     @ObservationIgnored
     private var clearNewlyAddedBadgeTask: Task<Void, Never>?
     
-    init() {
-        loadCustomApps()
-        subscribeToStoreEvents()
+    init(userStore: UserConfigStore = .shared) {
+        self.userStore = userStore
+        syncFromStore()
     }
-    
-    // MARK: - Event Subscription
-    
-    private func subscribeToStoreEvents() {
-        eventTask?.cancel()
-        eventTask = Task { [weak self] in
-            guard let self else { return }
-            let eventStream = userStore.subscribe()
-            
-            for await event in eventStream {
-                guard !Task.isCancelled else { break }
-                await self.handleStoreEvent(event)
-            }
-        }
-    }
-    
-    private func handleStoreEvent(_ event: UserConfigEvent) async {
-        switch event {
-        case .appAdded(let app):
+
+    func observeStore() async {
+        let changes = userStore.subscribe()
+        syncFromStore()
+        defer { clearNewlyAddedBadgeTask?.cancel() }
+        for await event in changes {
+            guard !Task.isCancelled else { break }
             syncFromStore()
-            selectedApp = app
-            markAppAsNew(app.id)
-            pendingRevealAppId = app.id
-            logger.info("App added: \(app.name)")
-            
-        case .appsRemoved(let removedIds):
-            if let selectedId = selectedApp?.id, removedIds.contains(selectedId) {
-                selectedApp = nil
-            }
-            syncFromStore()
-            logger.info("Apps removed: \(removedIds.count)")
-            
-        case .appUpdated(let app):
-            if selectedApp?.id == app.id {
+            if case .appAdded(let app) = event {
                 selectedApp = app
+                markAppAsNew(app.id)
+                pendingRevealAppId = app.id
             }
-            syncFromStore()
-            logger.info("App updated: \(app.name)")
-            
-        case .batchUpdated:
-            syncFromStore()
-            logger.info("Batch update completed")
         }
     }
-    
+
     // MARK: - State Synchronization
     
     private func syncFromStore() {
@@ -91,11 +60,6 @@ final class CustomAppManager {
         logger.debug("Synced \(self.customApps.count) apps")
     }
     
-    func loadCustomApps() {
-        syncFromStore()
-        logger.info("Loaded \(self.customApps.count) custom apps")
-    }
-
     private func markAppAsNew(_ appId: String) {
         clearNewlyAddedBadgeTask?.cancel()
         newlyAddedAppId = appId
@@ -162,10 +126,7 @@ final class CustomAppManager {
         }
     }
     
-    func selectAll() async {
-        if customApps.count > 50 {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+    func selectAll() {
         selectedAppIds = Set(customApps.map(\.id))
     }
     

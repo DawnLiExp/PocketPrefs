@@ -21,6 +21,8 @@ struct MainSceneContainer: View {
         MainView()
             .environment(coordinator)
             .environment(mainViewModel)
+            .task { await coordinator.observeApps() }
+            .task { await coordinator.observeBackups() }
     }
 }
 

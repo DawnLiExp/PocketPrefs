@@ -101,6 +101,7 @@ struct SettingsView: View {
                 manager: customAppManager,
             )
         }
+        .task { await customAppManager.observeStore() }
         .onChange(of: searchText) { _, newValue in
             searchDebouncer.updateSearch(newValue, in: customAppManager.customApps)
         }

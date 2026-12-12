@@ -119,7 +119,7 @@ struct SettingsToolbar: View {
                     },
                     set: { newValue in
                         if newValue {
-                            Task { await customAppManager.selectAll() }
+                            customAppManager.selectAll()
                         } else {
                             customAppManager.deselectAll()
                         }

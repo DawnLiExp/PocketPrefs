@@ -19,7 +19,6 @@ struct CustomAppListItem: View {
     var manager: CustomAppManager
     let focus: FocusState<String?>.Binding
     @State private var isHovered = false
-    @State private var iconRefreshTrigger = UUID()
     @Environment(\.colorScheme) var colorScheme
 
     private var app: AppConfig? {
@@ -48,7 +47,6 @@ struct CustomAppListItem: View {
                             .aspectRatio(contentMode: .fit)
                             .frame(width: 32, height: 32)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .id(iconRefreshTrigger)
                             .accessibilityHidden(true)
 
                         VStack(alignment: .leading, spacing: 3) {
@@ -105,14 +103,6 @@ struct CustomAppListItem: View {
             .contentShape(Rectangle())
             .onHover { hovering in
                 isHovered = hovering
-            }
-            .task(id: app.bundleId) {
-                for await loadedBundleId in IconService.shared.events {
-                    if loadedBundleId == app.bundleId {
-                        iconRefreshTrigger = UUID()
-                        break
-                    }
-                }
             }
         }
     }

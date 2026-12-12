@@ -86,8 +86,4 @@ enum TerminalApps {
     static func configuration(for bundleId: String) -> TerminalIconConfig? {
         registry[bundleId]
     }
-
-    static func isTerminalApp(_ bundleId: String) -> Bool {
-        registry[bundleId] != nil
-    }
 }

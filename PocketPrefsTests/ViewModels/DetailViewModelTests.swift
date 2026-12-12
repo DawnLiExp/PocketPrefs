@@ -162,4 +162,34 @@ struct DetailViewModelTests {
         coordinator.reconcileApps(apps)
         #expect(coordinator.currentApps.filter(\.isSelected).map(\.name) == ["Renamed"])
     }
+
+    @Test("窗口和设置订阅跟随任务取消，释放旧对象")
+    func subscriptionsEndWhenCancelled() async throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let store = UserConfigStore(storageURL: temp.url.appending(path: "apps.json"))
+        weak var oldSettings: CustomAppManager?
+        weak var oldWindow: MainCoordinator?
+        do {
+            let manager = CustomAppManager(userStore: store)
+            let coordinator = MainCoordinator(userStore: store)
+            oldSettings = manager
+            oldWindow = coordinator
+            let settings = Task { await manager.observeStore() }
+            let window = Task { await coordinator.observeApps() }
+            try store.addApp(.makeCustom(name: "Alpha"))
+            let deadline = ContinuousClock.now + .seconds(2)
+            while (manager.customApps.isEmpty || coordinator.currentApps.isEmpty) && ContinuousClock.now < deadline {
+                await Task.yield()
+            }
+            #expect(manager.customApps.count == 1)
+            #expect(coordinator.currentApps.count == 1)
+            settings.cancel()
+            window.cancel()
+            await settings.value
+            await window.value
+        }
+        #expect(oldSettings == nil)
+        #expect(oldWindow == nil)
+    }
 }

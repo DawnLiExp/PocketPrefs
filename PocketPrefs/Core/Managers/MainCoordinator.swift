@@ -6,14 +6,11 @@
 //
 
 import Foundation
-import os.log
 import SwiftUI
 
 @MainActor
 @Observable
 final class MainCoordinator {
-    // MARK: - Internal State
-
     // MARK: - Published State
 
     private(set) var currentApps: [AppConfig] = []
@@ -21,37 +18,13 @@ final class MainCoordinator {
     private(set) var availableBackups: [BackupInfo] = []
     private var selectedBackupID: String?
     
-    // MARK: - Icon Refresh
-    
-    var iconRefreshTrigger = UUID()
-    
-    // MARK: - Services
-    
-    @ObservationIgnored private let logger = Logger(subsystem: "com.me2.PocketPrefs", category: "MainCoordinator")
     @ObservationIgnored private let iconService = IconService.shared
     @ObservationIgnored private let backupService = BackupService()
     @ObservationIgnored private let restoreService = RestoreService()
     @ObservationIgnored private let fileOps = FileOperationService.shared
     @ObservationIgnored private let userStore: UserConfigStore
     
-    // MARK: - Tasks Management
-    
-    @ObservationIgnored private var tasks: [Task<Void, Never>] = []
-    
-    // MARK: - Initialization
-    
-    init() {
-        userStore = .shared
-        Task {
-            await loadApps()
-            await scanBackups()
-        }
-        
-        subscribeToEvents()
-    }
-
-    /// Snapshot-backed initialization avoids startup scans and shared storage in tests.
-    init(apps: [AppConfig] = [], backups: [BackupInfo], userStore: UserConfigStore) {
+    init(apps: [AppConfig] = [], backups: [BackupInfo] = [], userStore: UserConfigStore = .shared) {
         self.userStore = userStore
         currentApps = apps
         availableBackups = backups
@@ -75,39 +48,21 @@ final class MainCoordinator {
     
     // MARK: - Event Subscriptions
     
-    private func subscribeToEvents() {
-        tasks.append(Task { await subscribeToUserConfigEvents() })
-        tasks.append(Task { await subscribeToSettingsEvents() })
-        tasks.append(Task { await subscribeToIconEvents() })
-    }
-    
-    private func subscribeToUserConfigEvents() async {
-        let eventStream = userStore.subscribe()
-        
-        for await event in eventStream {
+    // The scene owns and cancels these subscriptions, including their initial loads.
+    func observeApps() async {
+        let changes = userStore.subscribe()
+        await loadApps()
+        for await _ in changes {
             guard !Task.isCancelled else { break }
-            
-            switch event {
-            case .appAdded(let app):
-                logger.info("User config event: app added - \(app.name)")
-            case .appUpdated(let app):
-                logger.info("User config event: app updated - \(app.name)")
-            case .appsRemoved(let ids):
-                logger.info("User config event: apps removed - \(ids.count) apps")
-            case .batchUpdated(let apps):
-                logger.info("User config event: batch update - \(apps.count) apps")
-            }
-            
             await loadApps()
         }
     }
-    
-    private func subscribeToSettingsEvents() async {
-        let eventStream = SettingsEventPublisher.shared.subscribe()
-        
-        for await event in eventStream {
+
+    func observeBackups() async {
+        let changes = SettingsEventPublisher.shared.subscribe()
+        await scanBackups()
+        for await event in changes {
             guard !Task.isCancelled else { break }
-            
             if case .directoryChanged = event {
                 availableBackups = []
                 selectedBackupID = nil
@@ -116,24 +71,6 @@ final class MainCoordinator {
         }
     }
 
-    private func subscribeToIconEvents() async {
-        var loadedIcons: Set<String> = []
-        
-        for await bundleId in iconService.events {
-            guard !Task.isCancelled else { break }
-            loadedIcons.insert(bundleId)
-            
-            try? await Task.sleep(for: .seconds(0.5))
-            guard !Task.isCancelled else { break }
-            
-            if !loadedIcons.isEmpty {
-                logger.debug("Batch icon update: \(loadedIcons.count) icons loaded")
-                loadedIcons.removeAll()
-                iconRefreshTrigger = UUID()
-            }
-        }
-    }
-    
     // MARK: - App Management
     
     func loadApps() async {

@@ -2,7 +2,7 @@
 //  IconService.swift
 //  PocketPrefs
 //
-//  Icon loading and caching service with async terminal icon generation
+//  Icon loading and caching service with local terminal icon drawing
 //
 
 import AppKit
@@ -15,12 +15,8 @@ final class IconService {
     private let logger = Logger(subsystem: "com.me2.PocketPrefs", category: "IconService")
     private let iconCache = NSCache<NSString, NSImage>()
     
-    private let eventContinuation: AsyncStream<String>.Continuation
-    let events: AsyncStream<String>
-    
     private init() {
         iconCache.countLimit = 100
-        (events, eventContinuation) = AsyncStream<String>.makeStream()
     }
     
     // MARK: - Public Interface
@@ -30,31 +26,16 @@ final class IconService {
             return cached
         }
         
-        if TerminalApps.isTerminalApp(bundleId) {
-            Task { await loadTerminalIcon(for: bundleId) }
-            return createPlaceholderIcon()
+        // The NSImage drawing closure is lazy. Return the real cached icon on first display.
+        let icon = if let config = TerminalApps.configuration(for: bundleId) {
+            Self.createTerminalIcon(with: config)
+        } else {
+            fetchApplicationIcon(for: bundleId, category: category)
         }
-        
-        let icon = fetchApplicationIcon(for: bundleId, category: category)
         cacheIcon(icon, for: bundleId)
         return icon
     }
-    
-    // MARK: - Icon Loading
-    
-    private func loadTerminalIcon(for bundleId: String) async {
-        guard let config = TerminalApps.configuration(for: bundleId) else {
-            logger.warning("No terminal config found for: \(bundleId)")
-            return
-        }
-        
-        let icon = Self.createTerminalIcon(with: config)
-        cacheIcon(icon, for: bundleId)
-        eventContinuation.yield(bundleId)
-        
-        logger.debug("Terminal icon loaded: \(bundleId)")
-    }
-    
+
     private func fetchApplicationIcon(for bundleId: String, category: AppCategory) -> NSImage {
         if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId),
            let icon = loadIconFromWorkspace(at: appURL)
@@ -115,21 +96,6 @@ final class IconService {
         )
         
         text.draw(in: textRect, withAttributes: attributes)
-    }
-    
-    private func createPlaceholderIcon() -> NSImage {
-        NSImage(size: IconConstants.standardSize, flipped: false) { rect in
-            NSColor.systemGray.withAlphaComponent(0.3).setFill()
-            NSBezierPath(
-                roundedRect: rect.insetBy(
-                    dx: IconConstants.terminalPadding,
-                    dy: IconConstants.terminalPadding,
-                ),
-                xRadius: IconConstants.terminalCornerRadius,
-                yRadius: IconConstants.terminalCornerRadius,
-            ).fill()
-            return true
-        }
     }
     
     private func createFallbackIcon(for category: AppCategory) -> NSImage {
