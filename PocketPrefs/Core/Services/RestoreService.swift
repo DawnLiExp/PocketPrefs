@@ -12,10 +12,6 @@ actor RestoreService {
     private let logger = Logger(subsystem: "com.me2.PocketPrefs", category: "RestoreService")
     private let fileOps = FileOperationService.shared
     
-    private enum Config {
-        static let batchSize = 4
-    }
-    
     // MARK: - Public Interface
     
     /// Perform restore operation from selected backup
@@ -38,108 +34,60 @@ actor RestoreService {
         logger.info("Starting restore: \(selectedApps.count) apps")
         await onProgress?(.idle)
         
-        return await processRestore(apps: selectedApps, createBackupBeforeRestore: createBackupBeforeRestore, onProgress: onProgress)
-    }
-    
-    // MARK: - Private Implementation
-    
-    /// Process restore with batch-controlled concurrency
-    private func processRestore(
-        apps: [BackupAppInfo],
-        createBackupBeforeRestore: Bool,
-        onProgress: ProgressHandler?,
-    ) async -> RestoreResult {
+        let plans = selectedApps.map(RestorePlan.init)
+        // A second successful swap at the same destination would displace the pre-restore copy.
+        var owners: [String: [String]] = [:]
+        for plan in plans {
+            for entry in plan.entries {
+                owners[entry.destination, default: []].append("\(plan.app.name) (\(plan.app.bundleId))")
+            }
+        }
+
         var successCount = 0
         var failedApps: [(String, Error)] = []
-        var completedCount = 0
-        let totalApps = apps.count
-        
-        let batches = apps.chunked(into: Config.batchSize)
-        
-        // Batches execute sequentially, apps within batch execute concurrently
-        for batch in batches {
-            await withTaskGroup(of: RestoreTaskResult.self) { group in
-                for app in batch {
-                    group.addTask {
-                        await self.restoreSingleApp(app, createBackupBeforeRestore: createBackupBeforeRestore)
-                    }
+        for (index, plan) in plans.enumerated() {
+            var issues = plan.issues
+            for entry in plan.entries {
+                if let apps = owners[entry.destination], apps.count > 1 {
+                    let names = apps.joined(separator: ", ")
+                    issues.reasons.append(String(localized: "Restore_Shared_Destination",
+                                                 defaultValue: "Skipped \(entry.originalPath). Multiple entries target this path: \(names)"))
+                    continue
                 }
-                
-                for await result in group {
-                    completedCount += 1
-                    
-                    switch result.outcome {
-                    case .success:
-                        successCount += 1
-                        logger.info("Restored: \(result.appName)")
-                    case .failure(let error):
-                        failedApps.append((result.appName, error))
-                        logger.error("Restore failed: \(result.appName) - \(error.localizedDescription)")
-                    }
-                    
-                    await reportProgress(
-                        completed: completedCount,
-                        total: totalApps,
-                        appName: result.appName,
-                        onProgress: onProgress,
-                    )
+                let source = URL(fileURLWithPath: plan.app.path).appendingPathComponent(entry.storedName)
+                do {
+                    try await fileOps.restoreItem(from: source, to: entry.originalPath, keepPrevious: createBackupBeforeRestore)
+                    issues.completed += 1
+                } catch {
+                    issues.record(error, at: entry.originalPath)
                 }
             }
-        }
-        
-        logger.info("Restore completed: \(successCount)/\(totalApps) succeeded")
-        
-        return RestoreResult(
-            successCount: successCount,
-            failedApps: failedApps,
-            totalProcessed: totalApps,
-        )
-    }
-    
-    private func restoreSingleApp(_ app: BackupAppInfo, createBackupBeforeRestore: Bool) async -> RestoreTaskResult {
-        do {
-            try await restoreConfigFiles(for: app, createBackupBeforeRestore: createBackupBeforeRestore)
-            return RestoreTaskResult(appName: app.name, outcome: .success(()))
-        } catch {
-            return RestoreTaskResult(appName: app.name, outcome: .failure(error))
-        }
-    }
-
-    private func restoreConfigFiles(for app: BackupAppInfo, createBackupBeforeRestore: Bool) async throws {
-        var plan = BackupManifest.restorePlan(paths: app.configPaths, mapping: app.backupEntries)
-        for entry in plan.entries {
-            let source = URL(fileURLWithPath: app.path).appendingPathComponent(entry.storedName)
-            do {
-                try await fileOps.restoreItem(from: source, to: entry.originalPath, keepPrevious: createBackupBeforeRestore)
-                plan.issues.completed += 1
-            } catch {
-                plan.issues.record(error, at: entry.originalPath)
+            if issues.completed == 0 || !issues.reasons.isEmpty {
+                failedApps.append((plan.app.name, issues))
+            } else {
+                successCount += 1
             }
+            await onProgress?(ProgressUpdate(
+                completed: index + 1, total: plans.count,
+                message: String(localized: "Restore_Progress_Message", defaultValue: "Restoring \(plan.app.name)...")
+            ))
         }
-        if plan.issues.completed == 0 || !plan.issues.reasons.isEmpty { throw plan.issues }
-    }
-
-    private func reportProgress(
-        completed: Int,
-        total: Int,
-        appName: String,
-        onProgress: ProgressHandler?,
-    ) async {
-        let progress = ProgressUpdate(
-            completed: completed,
-            total: total,
-            message: String(
-                format: String(localized: "Restore_Progress_Message", defaultValue: "Restoring \(appName)..."),
-                appName,
-            ),
-        )
-        await onProgress?(progress)
+        return RestoreResult(successCount: successCount, failedApps: failedApps, totalProcessed: plans.count)
     }
 }
 
-// MARK: - Internal Types
+private struct RestorePlan {
+    let app: BackupAppInfo
+    let entries: [BackupEntry]
+    let issues: ConfigurationFileIssues
 
-private struct RestoreTaskResult {
-    let appName: String
-    let outcome: Result<Void, Error>
+    init(app: BackupAppInfo) {
+        self.app = app
+        (entries, issues) = BackupManifest.restorePlan(paths: app.configPaths, mapping: app.backupEntries)
+    }
+}
+
+private extension BackupEntry {
+    // Match restoreItem's spelling without following symbolic links.
+    var destination: String { NSString(string: originalPath).expandingTildeInPath }
 }

@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Restore_Shared_Destination" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skipped %1$@. Multiple entries target this path: %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已跳过 %1$@。以下应用的配置指向同一路径：%2$@"
+          }
+        }
+      }
+    },
     "Archive_Invalid_Mapping" : {
       "localizations" : {
         "en" : {

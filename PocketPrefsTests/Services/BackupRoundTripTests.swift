@@ -176,4 +176,38 @@ struct BackupRoundTripTests {
         let retried = await retry.scanBackups()
         #expect(retried.first?.apps.map(\.bundleId) == [a.bundleId])
     }
+
+    @Test("跨应用目标冲突不轮换原件，其他项目仍可恢复", arguments: [true, false])
+    func sharedDestination(keepPrevious: Bool) async throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let service = BackupService(baseDirectory: temp.url.appending(path: "archives"))
+        let shared = temp.url.appending(path: "live/shared")
+        let previous = temp.url.appending(path: "live/shared.pocketprefs_backup")
+        let other = temp.url.appending(path: "live/other")
+        try write("archived", to: shared)
+        try write("independent", to: other)
+        let saved = await service.performBackup(apps: [
+            app("com.test.a", paths: [shared, other]), app("com.test.b", paths: [shared])
+        ])
+        #expect(saved.successCount == 2)
+        let backups = await service.scanBackups()
+        let backup = try #require(backups.first)
+        try write("live", to: shared)
+        try write("prior", to: previous)
+        try write("changed", to: other)
+
+        let result = await RestoreService().performRestore(backup: selected(backup), createBackupBeforeRestore: keepPrevious)
+        let summary = OperationSummary(restore: result)
+        #expect(summary.status == .partialFailure)
+        #expect(summary.partialAppCount == 1)
+        #expect(summary.failures.count == 2)
+        for failure in summary.failures {
+            #expect(failure.reason.contains(shared.path))
+            #expect(failure.reason.contains("com.test.a") && failure.reason.contains("com.test.b"))
+        }
+        #expect(try Data(contentsOf: shared) == Data("live".utf8))
+        #expect(try Data(contentsOf: previous) == Data("prior".utf8))
+        #expect(try Data(contentsOf: other) == Data("independent".utf8))
+    }
 }
