@@ -114,7 +114,9 @@ struct SettingsView: View {
             let backupManagementVM = backupManagementViewModel
             Task { @MainActor in
                 await backupManagementVM.waitForPendingMutations()
-                SettingsEventPublisher.shared.publishDidClose()
+                if backupManagementVM.backupsChanged {
+                    SettingsEventPublisher.shared.publish(.backupsChanged)
+                }
             }
         }
     }

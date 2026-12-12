@@ -72,6 +72,8 @@ struct BackupAppInfo: Identifiable, Hashable {
     var isSelected: Bool
     let category: AppCategory // Add category for icon retrieval
     var backupEntries: [BackupEntry]?
+    // Scan-only state. A changed archive should not retain a previous restore selection.
+    var fileDates: [Date?] = []
 
     func hasSameArchive(as other: BackupAppInfo) -> Bool {
         path == other.path && bundleId == other.bundleId
@@ -90,7 +92,8 @@ struct BackupAppInfo: Identifiable, Hashable {
             lhs.isCurrentlyInstalled == rhs.isCurrentlyInstalled &&
             lhs.isSelected == rhs.isSelected &&
             lhs.category == rhs.category &&
-            lhs.backupEntries == rhs.backupEntries
+            lhs.backupEntries == rhs.backupEntries &&
+            lhs.fileDates == rhs.fileDates
     }
 }
 

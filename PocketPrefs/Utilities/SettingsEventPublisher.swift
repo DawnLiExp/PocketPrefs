@@ -2,7 +2,7 @@
 //  SettingsEventPublisher.swift
 //  PocketPrefs
 //
-//  Event publisher for settings lifecycle events
+//  Event publisher for backup changes
 //
 
 import Foundation
@@ -11,7 +11,7 @@ import os.log
 // MARK: - Settings Events
 
 enum SettingsEvent {
-    case didClose
+    case backupsChanged, directoryChanged
 }
 
 // MARK: - Settings Event Publisher
@@ -48,8 +48,7 @@ final class SettingsEventPublisher {
     
     // MARK: - Publishing
     
-    func publishDidClose() {
-        logger.debug("Broadcasting settings close event to \(self.continuations.count) subscribers")
-        continuations.values.forEach { $0.yield(.didClose) }
+    func publish(_ event: SettingsEvent) {
+        continuations.values.forEach { $0.yield(event) }
     }
 }

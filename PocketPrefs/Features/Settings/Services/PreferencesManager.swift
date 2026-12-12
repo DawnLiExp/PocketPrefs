@@ -2,19 +2,12 @@
 //  PreferencesManager.swift
 //  PocketPrefs
 //
-//  Manages application preferences with AsyncStream events
+//  Manages application preferences
 //
 
 import Foundation
 import os.log
 import SwiftUI
-
-// MARK: - Preferences Events
-
-enum PreferencesEvent {
-    case directoryChanged(path: String)
-    case statusUpdated(PreferencesManager.DirectoryStatus)
-}
 
 // MARK: - Preferences Manager
 
@@ -44,16 +37,7 @@ final class PreferencesManager {
         }
     }
     
-    @ObservationIgnored private nonisolated let continuation: AsyncStream<PreferencesEvent>.Continuation
-    @ObservationIgnored nonisolated let events: AsyncStream<PreferencesEvent>
-    
     private init() {
-        let (stream, continuation) = AsyncStream<PreferencesEvent>.makeStream(
-            bufferingPolicy: .bufferingNewest(1)
-        )
-        self.events = stream
-        self.continuation = continuation
-        
         if storedBackupDirectory.isEmpty {
             storedBackupDirectory = Self.defaultBackupPath
             backupDirectory = Self.defaultBackupPath
@@ -72,15 +56,14 @@ final class PreferencesManager {
     
     func setBackupDirectory(_ path: String) async {
         let expandedPath = NSString(string: path).expandingTildeInPath
+        guard expandedPath != backupDirectory else { return }
         backupDirectory = expandedPath
         storedBackupDirectory = expandedPath
         
         await validateAndCreateDirectory()
         
-        if case .valid = directoryStatus {
-            continuation.yield(.directoryChanged(path: expandedPath))
-            logger.info("Backup directory changed: \(expandedPath)")
-        }
+        SettingsEventPublisher.shared.publish(.directoryChanged)
+        logger.info("Backup directory changed: \(expandedPath)")
     }
     
     func getBackupDirectory() -> String {
@@ -89,7 +72,6 @@ final class PreferencesManager {
     
     func validateAndCreateDirectory() async {
         directoryStatus = .creating
-        continuation.yield(.statusUpdated(.creating))
         
         let fileManager = FileManager.default
         var isDirectory: ObjCBool = false
@@ -100,7 +82,6 @@ final class PreferencesManager {
                 : .invalid(reason: String(localized: "Preferences_Error_Not_Directory", defaultValue: "Path is not a directory"))
             
             directoryStatus = newStatus
-            continuation.yield(.statusUpdated(newStatus))
             
             if case .valid = newStatus {
                 logger.info("Directory validated: \(self.backupDirectory)")
@@ -115,12 +96,10 @@ final class PreferencesManager {
                     attributes: nil
                 )
                 directoryStatus = .valid
-                continuation.yield(.statusUpdated(.valid))
                 logger.info("Directory created: \(self.backupDirectory)")
             } catch {
                 let newStatus = DirectoryStatus.invalid(reason: error.localizedDescription)
                 directoryStatus = newStatus
-                continuation.yield(.statusUpdated(newStatus))
                 logger.error("Failed to create directory: \(error)")
             }
         }
@@ -134,7 +113,7 @@ final class PreferencesManager {
     
     func getDisplayPath() -> String {
         let homePath = NSHomeDirectory()
-        if backupDirectory.hasPrefix(homePath) {
+        if backupDirectory == homePath || backupDirectory.hasPrefix(homePath + "/") {
             return "~" + backupDirectory.dropFirst(homePath.count)
         }
         return backupDirectory

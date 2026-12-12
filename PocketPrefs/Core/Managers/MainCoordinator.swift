@@ -19,7 +19,7 @@ final class MainCoordinator {
     private(set) var currentApps: [AppConfig] = []
     private(set) var conflictingAppIDs: [String] = []
     private(set) var availableBackups: [BackupInfo] = []
-    private(set) var selectedBackup: BackupInfo?
+    private var selectedBackupID: String?
     
     // MARK: - Icon Refresh
     
@@ -55,7 +55,7 @@ final class MainCoordinator {
         self.userStore = userStore
         currentApps = apps
         availableBackups = backups
-        selectedBackup = backups.first
+        selectedBackupID = backups.first?.id
     }
     
     // MARK: - Public Accessors
@@ -65,7 +65,7 @@ final class MainCoordinator {
     }
 
     var currentSelectedBackup: BackupInfo? {
-        selectedBackup
+        availableBackups.first { $0.id == selectedBackupID }
     }
 
     func app(withID id: String?) -> AppConfig? {
@@ -78,7 +78,6 @@ final class MainCoordinator {
     private func subscribeToEvents() {
         tasks.append(Task { await subscribeToUserConfigEvents() })
         tasks.append(Task { await subscribeToSettingsEvents() })
-        tasks.append(Task { await subscribeToPreferencesEvents() })
         tasks.append(Task { await subscribeToIconEvents() })
     }
     
@@ -109,25 +108,14 @@ final class MainCoordinator {
         for await event in eventStream {
             guard !Task.isCancelled else { break }
             
-            if case .didClose = event {
-                logger.info("Settings closed - reloading apps and backups")
-                await loadApps()
-                await scanBackups()
+            if case .directoryChanged = event {
+                availableBackups = []
+                selectedBackupID = nil
             }
+            await scanBackups()
         }
     }
-    
-    private func subscribeToPreferencesEvents() async {
-        for await event in PreferencesManager.shared.events {
-            guard !Task.isCancelled else { break }
-            
-            if case .directoryChanged(let path) = event {
-                logger.info("Backup directory changed: \(path)")
-                await handleDirectoryChange()
-            }
-        }
-    }
-    
+
     private func subscribeToIconEvents() async {
         var loadedIcons: Set<String> = []
         
@@ -146,13 +134,6 @@ final class MainCoordinator {
         }
     }
     
-    private func handleDirectoryChange() async {
-        logger.info("Handling backup directory change")
-        selectedBackup = nil
-        availableBackups = []
-        await scanBackups()
-    }
-    
     // MARK: - App Management
     
     func loadApps() async {
@@ -160,32 +141,30 @@ final class MainCoordinator {
         conflictingAppIDs = conflicts.sorted()
         let allApps = (userStore.activePresets + userStore.customApps).filter { !conflicts.contains($0.id) }
 
-        await withTaskGroup(of: (String, Bool).self) { group in
-            for app in allApps {
-                group.addTask { [weak self] in
-                    guard let self else { return (app.id, false) }
-                    let isInstalled = await self.fileOps.checkIfAppInstalled(bundleId: app.bundleId)
-                    return (app.id, isInstalled)
+        var updated = allApps
+        await withTaskGroup(of: (Int, Bool).self) { group in
+            for (index, app) in allApps.enumerated() {
+                group.addTask { [fileOps] in
+                    (index, await fileOps.checkIfAppInstalled(bundleId: app.bundleId))
                 }
             }
-            
-            var updatedApps = allApps
-            for await (appId, isInstalled) in group {
-                guard !Task.isCancelled else { break }
-                
-                if let index = updatedApps.firstIndex(where: { $0.id == appId }) {
-                    updatedApps[index].isInstalled = isInstalled
-                    updatedApps[index].isSelected = false
-                }
+            for await (index, installed) in group {
+                updated[index].isInstalled = installed
             }
-            
-            guard !Task.isCancelled else { return }
-            currentApps = updatedApps
         }
-        
-        logger.info("Loaded \(self.currentApps.count) apps (\(self.userStore.customApps.count) custom)")
+        guard !Task.isCancelled else { return }
+        reconcileApps(updated)
     }
-    
+
+    func reconcileApps(_ apps: [AppConfig]) {
+        let checked = Dictionary(uniqueKeysWithValues: currentApps.filter(\.isSelected).map { ($0.id, $0.configPaths) })
+        currentApps = apps.map { app in
+            var updated = app
+            updated.isSelected = app.isInstalled && checked[app.id] == app.configPaths
+            return updated
+        }
+    }
+
     // MARK: - Icon Management
     
     func getIcon(for app: AppConfig) -> NSImage {
@@ -202,26 +181,33 @@ final class MainCoordinator {
         let backups = await backupService.scanBackups()
         guard !Task.isCancelled else { return }
 
-        let currentSelectedId = selectedBackup?.id
-        availableBackups = backups
-
-        if let currentSelectedId {
-            selectedBackup = availableBackups.first(where: { $0.id == currentSelectedId })
-        } else {
-            selectedBackup = nil
-        }
-
-        if selectedBackup == nil, let firstBackup = availableBackups.first {
-            selectBackup(firstBackup)
-        }
-
-        logger.info("Found \(self.availableBackups.count) backups")
+        reconcileBackups(backups)
     }
-    
+
+    func reconcileBackups(_ scanned: [BackupInfo]) {
+        let previous = Dictionary(uniqueKeysWithValues: availableBackups.map { ($0.id, $0) })
+        availableBackups = scanned.map { backup in
+            guard let old = previous[backup.id] else { return backup }
+            let checked = Dictionary(uniqueKeysWithValues: old.apps.filter(\.isSelected).map { ($0.id, $0) })
+            guard !checked.isEmpty else { return backup }
+            var refreshed = backup
+            for index in refreshed.apps.indices {
+                let app = refreshed.apps[index]
+                guard let prior = checked[app.id] else { continue }
+                refreshed.apps[index].isSelected = app.hasSameArchive(as: prior) && app.fileDates == prior.fileDates
+            }
+            return refreshed
+        }
+        if currentSelectedBackup == nil {
+            selectedBackupID = availableBackups.first?.id
+        }
+    }
+
     func selectBackup(_ backup: BackupInfo) {
-        selectedBackup = backup
+        guard availableBackups.contains(where: { $0.id == backup.id }) else { return }
+        selectedBackupID = backup.id
     }
-    
+
     // MARK: - App Deletion
     
     func deleteApp(_ app: AppConfig) throws {
@@ -269,16 +255,6 @@ final class MainCoordinator {
         modifyBackupApps { apps in
             for index in apps.indices where appIDs.contains(apps[index].id) {
                 apps[index].isSelected = isSelected
-            }
-        }
-    }
-    
-    func selectAllRestoreApps() {
-        modifyBackupApps { apps in
-            apps = apps.map { app in
-                var updated = app
-                updated.isSelected = true
-                return updated
             }
         }
     }
@@ -340,12 +316,7 @@ final class MainCoordinator {
     // MARK: - Private Helpers
     
     private func modifyBackupApps(_ modify: (inout [BackupAppInfo]) -> Void) {
-        guard let currentBackup = selectedBackup,
-              let backupIndex = availableBackups.firstIndex(where: { $0.id == currentBackup.id })
-        else { return }
-        
-        modify(&availableBackups[backupIndex].apps)
-        selectedBackup = availableBackups[backupIndex]
+        guard let index = availableBackups.firstIndex(where: { $0.id == selectedBackupID }) else { return }
+        modify(&availableBackups[index].apps)
     }
-    
 }

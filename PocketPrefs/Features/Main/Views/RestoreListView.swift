@@ -27,8 +27,7 @@ private struct RestoreListContent: View {
             RestoreListHeader(
                 searchText: $viewModel.searchText,
                 viewModel: viewModel,
-                cachedSelectedCount: viewModel.cachedSelectedCount,
-                cachedTotalCount: viewModel.cachedTotalCount,
+                selection: viewModel.selection,
             )
             .padding(.bottom, 6)
 
@@ -40,16 +39,6 @@ private struct RestoreListContent: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
-            viewModel.onAppear()
-        }
-        .task {
-            for await event in SettingsEventPublisher.shared.subscribe() {
-                if case .didClose = event {
-                    viewModel.onSettingsClose()
-                }
-            }
-        }
     }
 }
 
@@ -58,8 +47,8 @@ private struct RestoreListContent: View {
 struct RestoreListHeader: View {
     @Binding var searchText: String
     @Bindable var viewModel: RestoreListViewModel
-    let cachedSelectedCount: Int
-    let cachedTotalCount: Int
+    // Read counts in the parent's body so the Toggle binding always receives a fresh value.
+    let selection: RestoreListViewModel.Selection
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
@@ -87,24 +76,24 @@ struct RestoreListHeader: View {
 
                 HStack {
                     Toggle(isOn: Binding(
-                        get: { viewModel.cachedAllSelected },
+                        get: { selection.allSelected },
                         set: { _ in viewModel.toggleSelectAll() },
                     )) {
                         Text("Select_All")
                             .font(DesignConstants.Typography.body)
                     }
                     .toggleStyle(CustomCheckboxToggleStyle())
-                    .disabled(viewModel.cachedTotalCount == 0)
+                    .disabled(selection.total == 0)
 
                     Spacer()
 
-                    Text(String(localized: "Selected_Count", defaultValue: "Selected \(cachedSelectedCount) / \(cachedTotalCount)"))
+                    Text(String(localized: "Selected_Count", defaultValue: "Selected \(selection.selected) / \(selection.total)"))
                         .font(DesignConstants.Typography.caption)
                         .foregroundColor(Color.App.secondary.color(for: colorScheme))
                 }
 
                 if !searchText.isEmpty {
-                    Text(String(localized: "Restore_Overall_Selected_Count", defaultValue: "Total selected: \(viewModel.cachedOverallSelectedCount)"))
+                    Text(String(localized: "Restore_Overall_Selected_Count", defaultValue: "Total selected: \(selection.overall)"))
                         .font(DesignConstants.Typography.caption)
                         .foregroundStyle(Color.App.primary.color(for: colorScheme))
                 }
@@ -203,7 +192,7 @@ struct RestoreListScrollArea: View {
 
     var body: some View {
         Group {
-            if viewModel.selectedBackup != nil, !viewModel.availableBackups.isEmpty {
+            if viewModel.selectedBackup != nil {
                 if viewModel.filteredApps.isEmpty, !viewModel.searchText.isEmpty {
                     SearchEmptyState(searchText: viewModel.searchText)
                 } else {

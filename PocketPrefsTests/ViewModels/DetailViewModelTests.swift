@@ -45,6 +45,7 @@ struct DetailViewModelTests {
                 makeRestoreApp(name: "AppC", isSelected: false, isInstalled: true),
             ]
         )
+        coordinator.reconcileBackups(coordinator.currentBackups + [partiallySelected])
         coordinator.selectBackup(partiallySelected)
 
         #expect(detailViewModel.selectedBackup?.id == partiallySelected.id)
@@ -60,6 +61,7 @@ struct DetailViewModelTests {
                 makeRestoreApp(name: "AppC", isSelected: true, isInstalled: false),
             ]
         )
+        coordinator.reconcileBackups(coordinator.currentBackups + [allSelected])
         coordinator.selectBackup(allSelected)
 
         #expect(detailViewModel.selectedBackup?.id == allSelected.id)
@@ -74,6 +76,7 @@ struct DetailViewModelTests {
                 makeRestoreApp(name: "AppB", isSelected: false, isInstalled: false),
             ]
         )
+        coordinator.reconcileBackups(coordinator.currentBackups + [noneSelected])
         coordinator.selectBackup(noneSelected)
 
         #expect(detailViewModel.selectedBackup?.id == noneSelected.id)
@@ -141,5 +144,22 @@ struct DetailViewModelTests {
             isSelected: isSelected,
             category: .custom
         )
+    }
+
+    @Test("保留未改路径的勾选，更名不影响勾选，路径变更或卸载后清除")
+    func reconcileBackupSelection() throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let store = UserConfigStore(storageURL: temp.url.appending(path: "apps.json"))
+        var apps = ["One", "Two", "Three"].map { AppConfig.makeCustom(name: $0) }
+        let coordinator = MainCoordinator(apps: apps, backups: [], userStore: store)
+        coordinator.selectAll()
+        coordinator.reconcileApps(apps)
+        #expect(coordinator.currentApps.allSatisfy { $0.isSelected })
+        apps[0].name = "Renamed"
+        apps[1].configPaths = ["new"]
+        apps[2].isInstalled = false
+        coordinator.reconcileApps(apps)
+        #expect(coordinator.currentApps.filter(\.isSelected).map(\.name) == ["Renamed"])
     }
 }

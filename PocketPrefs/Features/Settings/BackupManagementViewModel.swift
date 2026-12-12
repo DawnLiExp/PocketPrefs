@@ -45,6 +45,7 @@ final class BackupManagementViewModel {
     /// App sub-directory path → formatted size string.
     var appSizeCache: [String: String] = [:]
 
+    private(set) var backupsChanged = false
     var isLoading = false
     var isRefreshing = false
     var isMerging = false
@@ -282,6 +283,7 @@ final class BackupManagementViewModel {
     func refresh() async {
         guard canRefresh else { return }
 
+        backupsChanged = true
         isRefreshing = true
         let startedAt = Date()
         defer { isRefreshing = false }
@@ -333,6 +335,7 @@ final class BackupManagementViewModel {
             for app in toDelete {
                 do {
                     try await self.deleteAppOperation(app)
+                    self.backupsChanged = true
                     self.appSizeCache.removeValue(forKey: app.id)
                     self.backupSizeCache.removeValue(forKey: backupID)
                 } catch {
@@ -359,6 +362,7 @@ final class BackupManagementViewModel {
             for backup in toDelete {
                 do {
                     try await self.deleteBackupOperation(backup)
+                    self.backupsChanged = true
                     self.backupSizeCache.removeValue(forKey: backup.id)
                     for app in backup.apps { self.appSizeCache.removeValue(forKey: app.id) }
                 } catch {
@@ -380,6 +384,7 @@ final class BackupManagementViewModel {
 
             do {
                 _ = try await self.managementService.mergeBackups(toMerge)
+                self.backupsChanged = true
                 await self.loadBackups()
             } catch {
                 self.logger.error("Merge failed: \(error)")

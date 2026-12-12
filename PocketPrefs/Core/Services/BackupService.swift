@@ -240,7 +240,11 @@ actor BackupService {
                     apps.append(BackupAppInfo(
                         name: config.name, path: directory.path, bundleId: config.bundleId,
                         configPaths: config.configPaths, isCurrentlyInstalled: false, isSelected: false,
-                        category: config.category, backupEntries: manifest.entries
+                        category: config.category, backupEntries: manifest.entries,
+                        fileDates: plan.entries.map { entry in
+                            let item = directory.appendingPathComponent(entry.storedName)
+                            return (try? manager.attributesOfItem(atPath: item.path))?[.modificationDate] as? Date
+                        }
                     ))
                 } catch {
                     issues.append("\(url.path) — \(error.localizedDescription)")
