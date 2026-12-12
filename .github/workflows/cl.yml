@@ -8,10 +8,21 @@ jobs:
     runs-on: macOS-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build
+      - name: Build and run backup and restore regressions
         run: |
+          arch="$(uname -m)"
           xcodebuild \
             -project PocketPrefs.xcodeproj \
             -scheme PocketPrefs \
-            clean build
+            -configuration Debug \
+            -destination "platform=macOS,arch=$arch" \
+            SDKROOT=macosx ARCHS="$arch" ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM="" INFOPLIST_KEY_LSBackgroundOnly=YES \
+            -parallel-testing-enabled NO \
+            -only-testing:PocketPrefsTests/BackupRoundTripTests \
+            -only-testing:PocketPrefsTests/RestoreReplacementTests \
+            -only-testing:PocketPrefsTests/OperationResultTests \
+            -only-testing:PocketPrefsTests/BackupManagementServiceTests \
+            -only-testing:PocketPrefsTests/UserConfigStoreTests \
+            clean build test
 
