@@ -3,6 +3,7 @@
 //  PocketPrefsTests
 //
 
+import Foundation
 import Testing
 @testable import PocketPrefs
 
@@ -89,14 +90,17 @@ struct ProgressUpdateTests {
 
 @Suite("备份与恢复的进度展示")
 struct OperationProgressTests {
-    @Test("短任务共享一秒展示时间，途中更新从当前画面继续")
+    @Test("短任务共享一秒展示时间，圆环闭合后保留成功提示")
     func quickCompletion() {
         let start = ContinuousClock.now
         var progress = OperationProgress(now: start)
         progress.receive(ProgressUpdate(fraction: 0.5), at: start)
         let update = start + .milliseconds(250)
         #expect(progress.value(at: update) == 0.25)
-        progress.advance(to: 1, at: update)
+        let result = OperationSummary(backup: BackupResult(successCount: 2, failedApps: [], totalProcessed: 2))
+        let deadline = progress.finish(with: result, at: update, reduceMotion: false)
+        #expect(deadline == start + .milliseconds(1600))
+        #expect(progress.completionMessage?.contains("2") == true)
         #expect(progress.value(at: update) == 0.25)
         #expect(progress.value(at: start + .milliseconds(750)) == 0.75)
         #expect(progress.value(at: start + .seconds(1)) == 1)
@@ -112,8 +116,39 @@ struct OperationProgressTests {
         let finish = start + .seconds(3)
         #expect(progress.messages.map(\.text) == ["Start", "Beta"])
         #expect(progress.value(at: finish) == 0.4)
-        progress.advance(to: 1, at: finish)
+        let result = OperationSummary(restore: RestoreResult(successCount: 5, failedApps: [], totalProcessed: 5))
+        let deadline = progress.finish(with: result, at: finish, reduceMotion: false)
+        #expect(deadline == finish + .milliseconds(780))
+        #expect(progress.completionMessage?.contains("5") == true)
         #expect(progress.value(at: finish) == 0.4)
         #expect(progress.value(at: finish + .milliseconds(200)) == 1)
+    }
+
+    @Test("减弱动态效果时只停留展示成功信息")
+    func reducedMotion() {
+        let start = ContinuousClock.now
+        var progress = OperationProgress(now: start)
+        let result = OperationSummary(restore: RestoreResult(successCount: 1, failedApps: [], totalProcessed: 1))
+        let deadline = progress.finish(with: result, at: start, reduceMotion: true)
+        #expect(deadline == start + .milliseconds(600))
+        #expect(progress.target == 1)
+        #expect(progress.completionMessage != nil)
+    }
+
+    @Test("部分失败、失败和未执行不进入自动返回流程")
+    func issuesStayVisible() {
+        let error = CocoaError(.fileReadNoPermission)
+        let results = [
+            OperationSummary(backup: BackupResult(successCount: 1, failedApps: [("Beta", error)], totalProcessed: 2)),
+            OperationSummary(restore: RestoreResult(successCount: 0, failedApps: [("Beta", error)], totalProcessed: 1)),
+            OperationSummary(restore: RestoreResult(successCount: 0, failedApps: [], totalProcessed: 0)),
+        ]
+        for result in results {
+            var progress = OperationProgress()
+            let deadline = progress.finish(with: result, at: .now, reduceMotion: false)
+            #expect(deadline == nil)
+            #expect(progress.completionMessage == nil)
+            #expect(progress.target < 1)
+        }
     }
 }

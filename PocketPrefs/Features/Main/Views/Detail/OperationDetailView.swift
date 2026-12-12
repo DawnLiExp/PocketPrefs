@@ -2,34 +2,34 @@ import SwiftUI
 
 struct OperationDetailView: View {
     let model: MainViewModel
+    let onSuccess: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var progress = OperationProgress()
-    @State private var showingResult = false
 
     var body: some View {
-        ZStack {
-            if let result = model.operationResult, result.status != .success || showingResult {
+        Group {
+            if let result = model.operationResult, result.status != .success {
                 OperationResultView(result: result, onDone: model.dismissOperationResult)
             } else {
                 TimelineView(.animation(paused: reduceMotion || progress.target == 0)) { _ in
                     ProgressView(
                         progress: reduceMotion ? progress.target : progress.value(at: .now),
-                        messageHistory: progress.messages
+                        messageHistory: progress.messages,
+                        completionMessage: progress.completionMessage
                     )
                 }
             }
         }
-        .animation(.easeOut(duration: 0.2), value: showingResult)
         .onChange(of: model.progress, initial: true) { _, update in
             progress.receive(update, at: .now)
         }
         .task(id: model.operationResult?.id) {
-            guard model.operationResult?.status == .success else { return }
-            progress.advance(to: 1, at: .now)
-            let filled = reduceMotion ? ContinuousClock.now : progress.end
-            try? await Task.sleep(until: filled + .milliseconds(300), clock: .continuous)
+            guard let result = model.operationResult,
+                  let deadline = progress.finish(with: result, at: .now, reduceMotion: reduceMotion)
+            else { return }
+            try? await Task.sleep(until: deadline, clock: .continuous)
             guard !Task.isCancelled else { return }
-            showingResult = true
+            onSuccess()
         }
     }
 }
@@ -42,9 +42,10 @@ struct OperationProgress {
     private var segmentStart: Instant
     private var initialFraction = 0.0
     private var nextMessage: Instant
-    private(set) var end: Instant
+    private var end: Instant
     private(set) var target = 0.0
     private(set) var messages: [ProgressMessage] = []
+    private(set) var completionMessage: String?
 
     init(now: Instant = .now) {
         start = now
@@ -61,7 +62,19 @@ struct OperationProgress {
         }
     }
 
-    mutating func advance(to fraction: Double, at now: Instant) {
+    mutating func finish(with result: OperationSummary, at now: Instant, reduceMotion: Bool) -> Instant? {
+        guard result.status == .success else { return nil }
+        completionMessage = switch result.kind {
+        case .backup:
+            String(localized: "Operation_Backup_Complete", defaultValue: "Backup complete · \(result.successCount) apps")
+        case .restore:
+            String(localized: "Operation_Restore_Complete", defaultValue: "Restored settings for \(result.successCount) apps")
+        }
+        advance(to: 1, at: now)
+        return (reduceMotion ? now : end) + .milliseconds(600)
+    }
+
+    private mutating func advance(to fraction: Double, at now: Instant) {
         guard fraction > target else { return }
         initialFraction = value(at: now)
         segmentStart = now

@@ -17,6 +17,7 @@ struct ProgressMessage: Identifiable, Equatable {
 struct ProgressView: View {
     let progress: Double
     let messageHistory: [ProgressMessage]
+    let completionMessage: String?
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -27,8 +28,8 @@ struct ProgressView: View {
 
             // Scrolling message history (max 3 lines)
             VStack(spacing: 8) {
-                if progress == 1 {
-                    Label("Operation_Result_Success", systemImage: "checkmark.circle.fill")
+                if progress == 1, let completionMessage {
+                    Label(completionMessage, systemImage: "checkmark.circle.fill")
                         .foregroundStyle(Color.App.accent.color(for: colorScheme))
                 } else {
                     ForEach(messageHistory) { message in

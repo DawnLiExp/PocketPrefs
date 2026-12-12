@@ -13,8 +13,10 @@ struct DetailContainerView: View {
     @Binding var showingRestorePicker: Bool
     @Environment(MainCoordinator.self) private var coordinator
     @Environment(MainViewModel.self) private var mainViewModel
+    @State private var returningToDetail = false
 
     var body: some View {
+        let showingOperation = mainViewModel.isProcessing || mainViewModel.operationResult != nil
         DetailContent(
             selectedApp: selectedApp,
             coordinator: coordinator,
@@ -26,12 +28,33 @@ struct DetailContainerView: View {
             // IMPORTANT: detail content must not inherit selection animations; animating text/layout changes causes visible ghosting when switching apps.
             transaction.animation = nil
         }
+        // Keep the selected detail and its scroll position alive underneath the operation.
+        .disabled(showingOperation && !returningToDetail)
+        .allowsHitTesting(!showingOperation)
+        .accessibilityHidden(showingOperation)
+        .opacity(showingOperation && !returningToDetail ? 0 : 1)
+        .overlay {
+            if showingOperation {
+                OperationDetailView(model: mainViewModel, onSuccess: returnToDetail)
+                    .opacity(returningToDetail ? 0 : 1)
+                    .animation(.easeOut(duration: 0.12), value: returningToDetail)
+            }
+        }
+    }
+
+    private func returnToDetail() {
+        // Let the percentage fade first so it doesn't overlap the returning detail text.
+        withAnimation(.easeOut(duration: 0.12).delay(0.06), completionCriteria: .removed) {
+            returningToDetail = true
+        } completion: {
+            mainViewModel.dismissOperationResult()
+            returningToDetail = false
+        }
     }
 }
 
 private struct DetailContent: View {
     let selectedApp: AppConfig?
-    let mainViewModel: MainViewModel
     let currentMode: MainView.AppMode
     @Binding var showingRestorePicker: Bool
     @State private var viewModel: DetailViewModel
@@ -44,7 +67,6 @@ private struct DetailContent: View {
         showingRestorePicker: Binding<Bool>,
     ) {
         self.selectedApp = selectedApp
-        self.mainViewModel = mainViewModel
         self.currentMode = currentMode
         self._showingRestorePicker = showingRestorePicker
         self._viewModel = State(wrappedValue: DetailViewModel(
@@ -54,9 +76,7 @@ private struct DetailContent: View {
     }
 
     var body: some View {
-        if mainViewModel.isProcessing || mainViewModel.operationResult != nil {
-            OperationDetailView(model: mainViewModel)
-        } else if currentMode == .backup {
+        if currentMode == .backup {
             if let app = selectedApp {
                 AppDetailView(
                     app: app,
