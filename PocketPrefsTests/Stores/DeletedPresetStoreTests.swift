@@ -24,7 +24,7 @@ struct DeletedPresetStoreTests {
     @Test("初始状态 deletedBundleIds 为空")
     func initialEmpty() {
         let (store, _, suiteName) = makeStore()
-        defer { UserDefaults.standard.removeSuite(named: suiteName) }
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         #expect(store.deletedBundleIds.isEmpty)
     }
 
@@ -33,7 +33,7 @@ struct DeletedPresetStoreTests {
     @Test("markDeleted 后包含该 bundleId")
     func markDeleted() {
         let (store, _, suiteName) = makeStore()
-        defer { UserDefaults.standard.removeSuite(named: suiteName) }
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         store.markDeleted("com.some.app")
         #expect(store.deletedBundleIds.contains("com.some.app"))
     }
@@ -41,7 +41,7 @@ struct DeletedPresetStoreTests {
     @Test("重复 markDeleted 无重复项（Set 语义）")
     func noDuplicates() {
         let (store, _, suiteName) = makeStore()
-        defer { UserDefaults.standard.removeSuite(named: suiteName) }
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         store.markDeleted("com.some.app")
         store.markDeleted("com.some.app")
         #expect(store.deletedBundleIds.count == 1)
@@ -50,7 +50,7 @@ struct DeletedPresetStoreTests {
     @Test("多个不同 bundleId 均被记录")
     func multipleIds() {
         let (store, _, suiteName) = makeStore()
-        defer { UserDefaults.standard.removeSuite(named: suiteName) }
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         store.markDeleted("com.app.one")
         store.markDeleted("com.app.two")
         #expect(store.deletedBundleIds.count == 2)
@@ -63,7 +63,7 @@ struct DeletedPresetStoreTests {
     @Test("持久化：新实例从同一 defaults 加载后仍包含已删除 bundleId")
     func persistence() {
         let (store, defaults, suiteName) = makeStore()
-        defer { UserDefaults.standard.removeSuite(named: suiteName) }
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         store.markDeleted("com.persisted.app")
         // Create a second instance with the same defaults — simulates app relaunch
         let store2 = DeletedPresetStore(defaults: defaults)
@@ -73,7 +73,7 @@ struct DeletedPresetStoreTests {
     @Test("持久化：多个 bundleId 均能跨实例恢复")
     func persistenceMultiple() {
         let (store, defaults, suiteName) = makeStore()
-        defer { UserDefaults.standard.removeSuite(named: suiteName) }
+        defer { UserDefaults.standard.removePersistentDomain(forName: suiteName) }
         store.markDeleted("com.app.alpha")
         store.markDeleted("com.app.beta")
         let store2 = DeletedPresetStore(defaults: defaults)

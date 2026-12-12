@@ -9,6 +9,20 @@ import os.log
 import SwiftUI
 
 @main
+enum PocketPrefsEntryPoint {
+    @MainActor
+    static func main() {
+        // Hosted unit tests need AppKit's run loop, but no live window or user storage.
+        let environment = ProcessInfo.processInfo.environment
+        if environment["XCTestConfigurationFilePath"] != nil || environment["XCTestBundlePath"] != nil {
+            NSApplication.shared.setActivationPolicy(.prohibited)
+            NSApplication.shared.run()
+            return
+        }
+        PocketPrefsApp.main()
+    }
+}
+
 struct PocketPrefsApp: App {
     @State private var themeManager = ThemeManager.shared
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate

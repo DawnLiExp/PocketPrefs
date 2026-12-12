@@ -5,6 +5,7 @@
 //  Regression tests for coordinator-derived detail state.
 //
 
+import AppKit
 import Foundation
 import Testing
 @testable import PocketPrefs
@@ -15,8 +16,10 @@ struct DetailViewModelTests {
     // MARK: - Backup Selection
 
     @Test("备份状态：全选后 hasValidBackupSelection 与 installed 集合一致")
-    func backupSelectionDerivedFromCoordinatorApps() async {
-        let (coordinator, _, detailViewModel) = await makeSetup()
+    func backupSelectionDerivedFromCoordinatorApps() throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let (coordinator, detailViewModel) = makeSetup(in: temp.url)
 
         coordinator.deselectAll()
         #expect(!detailViewModel.hasValidBackupSelection)
@@ -29,8 +32,10 @@ struct DetailViewModelTests {
     // MARK: - Restore Selection
 
     @Test("恢复状态：备份切换后已选数量/未安装数量/按钮可用态即时更新")
-    func restoreSelectionDerivedFromSelectedBackup() async {
-        let (coordinator, _, detailViewModel) = await makeSetup()
+    func restoreSelectionDerivedFromSelectedBackup() throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let (coordinator, detailViewModel) = makeSetup(in: temp.url)
 
         let partiallySelected = makeBackup(
             name: "Backup_Partial",
@@ -101,17 +106,19 @@ struct DetailViewModelTests {
         #expect(coordinator.app(withID: nil) == nil)
     }
 
-    private func makeSetup() async -> (coordinator: MainCoordinator, mainViewModel: MainViewModel, detailViewModel: DetailViewModel) {
-        let coordinator = MainCoordinator()
-        let mainViewModel = MainViewModel(coordinator: coordinator)
-        let detailViewModel = DetailViewModel(
-            coordinator: coordinator,
-            mainViewModel: mainViewModel
-        )
-        // IMPORTANT: settle initial async bootstrap to avoid startup races in assertions.
-        await coordinator.loadApps()
-        await coordinator.scanBackups()
-        return (coordinator, mainViewModel, detailViewModel)
+    @Test("宿主测试不创建主窗口或激活应用")
+    func backgroundHost() {
+        #expect(NSApplication.shared.activationPolicy() == .prohibited)
+        #expect(NSApplication.shared.windows.allSatisfy { !$0.isVisible })
+    }
+
+    private func makeSetup(in directory: URL) -> (MainCoordinator, DetailViewModel) {
+        let store = UserConfigStore(storageURL: directory.appending(path: "apps.json"))
+        var missing = AppConfig.makeCustom(name: "Missing")
+        missing.isInstalled = false
+        let coordinator = MainCoordinator(apps: [.makePreset(name: "Installed"), missing], backups: [], userStore: store)
+        let detail = DetailViewModel(coordinator: coordinator, mainViewModel: MainViewModel(coordinator: coordinator))
+        return (coordinator, detail)
     }
 
     private func makeBackup(name: String, apps: [BackupAppInfo]) -> BackupInfo {
