@@ -463,7 +463,7 @@ struct ImportExportToolbar: View {
             
             Spacer()
             
-            if !customAppManager.customApps.isEmpty {
+            if !customAppManager.userStore.customApps.isEmpty {
                 HStack(spacing: 4) {
                     if !customAppManager.selectedAppIds.isEmpty {
                         Text(String(localized: "Selected_Count_Simple", defaultValue: "\(customAppManager.selectedAppIds.count) selected"))
@@ -474,7 +474,7 @@ struct ImportExportToolbar: View {
                             .foregroundColor(Color.App.secondary.color(for: colorScheme))
                     }
                     
-                    Text(String(localized: "Settings_Apps_Count", defaultValue: "\(customAppManager.customApps.count) apps"))
+                    Text(String(localized: "Settings_Apps_Count", defaultValue: "\(customAppManager.userStore.customApps.count) apps"))
                         .font(DesignConstants.Typography.caption)
                         .foregroundColor(Color.App.secondary.color(for: colorScheme))
                 }
