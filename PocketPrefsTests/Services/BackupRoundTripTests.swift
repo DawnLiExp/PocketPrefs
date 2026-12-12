@@ -141,6 +141,7 @@ struct BackupRoundTripTests {
     }
 
     @Test("增量备份保留同名的未选应用内容")
+    @MainActor
     func incrementalUsesBundleIdentity() async throws {
         let temp = try TempDirectory()
         defer { temp.cleanup() }
@@ -157,7 +158,12 @@ struct BackupRoundTripTests {
         let original = try #require(bases.first)
         try write("new A", to: first)
         try write("new B", to: second)
-        let result = await incremental.performBackup(apps: [a], mode: .incremental(original))
+        var updates: [Double] = []
+        let result = await incremental.performBackup(apps: [a], mode: .incremental(original)) {
+            updates.append($0.fraction)
+        }
+        #expect(updates == [0, 0.5, 1])
+        #expect(result.totalProcessed == 2)
         #expect(result.successCount == 2)
         let backups = await incremental.scanBackups()
         let snapshot = try #require(backups.first)

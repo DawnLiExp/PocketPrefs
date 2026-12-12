@@ -57,195 +57,68 @@ actor BackupService {
         
         await onProgress?(.idle)
         
-        switch mode {
-        case .incremental(let baseBackup):
+        var work: [BackupWork] = []
+        if case .incremental(let baseBackup) = mode {
             guard validateIncrementalBase(baseBackup) else {
                 let notice = String(localized: "Incremental_Reselect_Base") + "\n" + baseBackup.path
                 return BackupResult(notice: notice, successCount: 0, failedApps: [], totalProcessed: 0)
             }
-            return await performIncrementalBackup(
-                selectedApps: selectedApps, baseBackup: baseBackup, onProgress: onProgress
+            let selectedIDs = Set(selectedApps.map(\.bundleId))
+            work = baseBackup.apps.filter { !selectedIDs.contains($0.bundleId) }.map(BackupWork.inherit)
+        }
+        work.append(contentsOf: selectedApps.map(BackupWork.update))
+
+        let root = URL(fileURLWithPath: await getBaseDirectory(), isDirectory: true)
+        let destination = Self.destination(in: root)
+        do {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            // A timestamp collision must not append apps to a pre-existing archive.
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+        } catch {
+            return BackupResult(
+                successCount: 0, failedApps: work.map { ($0.name, error) }, totalProcessed: work.count
             )
-        case .regular:
-            return await performRegularBackup(selectedApps: selectedApps, onProgress: onProgress)
+        }
+
+        var failedApps: [(String, Error)] = []
+        for (index, item) in work.enumerated() {
+            do {
+                switch item {
+                case .inherit(let archived):
+                    try await fileOps.copyArchivedApp(archived, to: destination)
+                case .update(let app):
+                    try backupSingleApp(app, to: destination)
+                }
+            } catch {
+                failedApps.append((item.name, error))
+                logger.error("Failed to back up \(item.name): \(error)")
+            }
+            await onProgress?(ProgressUpdate(
+                completed: index + 1, total: work.count,
+                message: String(localized: "Backup_Progress_Message", defaultValue: "Backing up \(item.name)...")
+            ))
+        }
+        return BackupResult(
+            successCount: work.count - failedApps.count, failedApps: failedApps, totalProcessed: work.count
+        )
+    }
+
+    private enum BackupWork {
+        case inherit(BackupAppInfo)
+        case update(AppConfig)
+
+        var name: String {
+            switch self {
+            case .inherit(let app): app.name
+            case .update(let app): app.name
+            }
         }
     }
 
-    // MARK: - Regular Backup
-    
-    private func performRegularBackup(
-        selectedApps: [AppConfig],
-        onProgress: ProgressHandler?,
-    ) async -> BackupResult {
-        let backupDir = await createBackupPath()
-        
-        do {
-            try await fileOps.createDirectory(at: backupDir)
-            logger.info("Created backup directory: \(backupDir)")
-        } catch {
-            logger.error("Failed to create backup directory: \(error)")
-            return BackupResult(
-                successCount: 0,
-                failedApps: selectedApps.map { ($0.name, error) },
-                totalProcessed: selectedApps.count,
-            )
-        }
-        
-        return await backupApps(selectedApps, to: backupDir, onProgress: onProgress)
-    }
-    
-    // MARK: - Incremental Backup
-    
-    private func performIncrementalBackup(
-        selectedApps: [AppConfig],
-        baseBackup: BackupInfo,
-        onProgress: ProgressHandler?,
-    ) async -> BackupResult {
-        let backupDir = await createBackupPath()
-        
-        do {
-            try await fileOps.createDirectory(at: backupDir)
-            logger.info("Created incremental backup directory: \(backupDir)")
-        } catch {
-            logger.error("Failed to create incremental backup directory: \(error)")
-            return BackupResult(
-                successCount: 0,
-                failedApps: selectedApps.map { ($0.name, error) },
-                totalProcessed: selectedApps.count,
-            )
-        }
-        
-        let selectedBundleIds = Set(selectedApps.map(\.bundleId))
-        
-        let copyResult = await copyUnselectedAppsFromBase(
-            baseBackup: baseBackup,
-            selectedBundleIds: selectedBundleIds,
-            to: backupDir,
-        )
-        
-        let backupResult = await backupApps(
-            selectedApps,
-            to: backupDir,
-            onProgress: onProgress,
-        )
-        
-        let totalSuccess = copyResult.successCount + backupResult.successCount
-        let totalFailed = copyResult.failedApps + backupResult.failedApps
-        let totalProcessed = copyResult.totalProcessed + backupResult.totalProcessed
-        
-        logger.info("Incremental backup completed: \(totalSuccess) apps, \(totalFailed.count) failed")
-        
-        return BackupResult(
-            successCount: totalSuccess,
-            failedApps: totalFailed,
-            totalProcessed: totalProcessed,
-        )
-    }
-    
-    /// Copies unselected apps from base backup to maintain full state
-    private func copyUnselectedAppsFromBase(
-        baseBackup: BackupInfo,
-        selectedBundleIds: Set<String>,
-        to destinationDir: String,
-    ) async -> BackupResult {
-        let unselectedApps = baseBackup.apps.filter { !selectedBundleIds.contains($0.bundleId) }
-        
-        guard !unselectedApps.isEmpty else {
-            return BackupResult(successCount: 0, failedApps: [], totalProcessed: 0)
-        }
-        
-        var successCount = 0
-        var failedApps: [(String, Error)] = []
-        
-        await withTaskGroup(of: (String, Result<Void, Error>).self) { group in
-            for app in unselectedApps {
-                group.addTask {
-                    do {
-                        try await self.fileOps.copyArchivedApp(app, to: URL(fileURLWithPath: destinationDir))
-                        return (app.name, .success(()))
-                    } catch {
-                        return (app.name, .failure(error))
-                    }
-                }
-            }
-            
-            for await (appName, result) in group {
-                switch result {
-                case .success:
-                    successCount += 1
-                    logger.info("Copied from base: \(appName)")
-                case .failure(let error):
-                    failedApps.append((appName, error))
-                    logger.error("Failed to copy from base \(appName): \(error)")
-                }
-            }
-        }
-        
-        return BackupResult(
-            successCount: successCount,
-            failedApps: failedApps,
-            totalProcessed: unselectedApps.count,
-        )
-    }
-    
-    // MARK: - Common Backup Logic
-    
-    /// Backs up selected apps concurrently with progress reporting
-    private func backupApps(
-        _ apps: [AppConfig],
-        to backupDir: String,
-        onProgress: ProgressHandler?,
-    ) async -> BackupResult {
-        var successCount = 0
-        var failedApps: [(String, Error)] = []
-        let totalApps = apps.count
-        var completedApps = 0
-        
-        await withTaskGroup(of: (String, Result<Void, Error>).self) { group in
-            for app in apps {
-                group.addTask {
-                    let result = await self.backupSingleApp(app, to: backupDir)
-                    return (app.name, result)
-                }
-            }
-            
-            for await (appName, result) in group {
-                completedApps += 1
-                
-                switch result {
-                case .success:
-                    successCount += 1
-                    logger.info("Successfully backed up: \(appName)")
-                case .failure(let error):
-                    failedApps.append((appName, error))
-                    logger.error("Failed to backup \(appName): \(error)")
-                }
-                
-                let progress = ProgressUpdate(
-                    completed: completedApps,
-                    total: totalApps,
-                    message: String(localized: "Backup_Progress_Message", defaultValue: "Backing up \(appName)..."),
-                )
-                await onProgress?(progress)
-            }
-        }
-        
-        return BackupResult(
-            successCount: successCount,
-            failedApps: failedApps,
-            totalProcessed: apps.count,
-        )
-    }
-    
-    private func backupSingleApp(_ app: AppConfig, to backupDir: String) async -> Result<Void, Error> {
-        let directory = BackupManifest.directory(in: URL(fileURLWithPath: backupDir), bundleID: app.bundleId)
+    private func backupSingleApp(_ app: AppConfig, to backupDir: URL) throws {
+        let directory = BackupManifest.directory(in: backupDir, bundleID: app.bundleId)
         let manager = FileManager.default
-        do {
-            // Never write into or clean up an app directory owned by a previous operation.
-            try manager.createDirectory(at: directory, withIntermediateDirectories: false)
-        } catch {
-            return .failure(error)
-        }
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
 
         var saved: [BackupEntry] = []
         var issues = ConfigurationFileIssues()
@@ -269,18 +142,14 @@ actor BackupService {
                 }
             }
         }
-        guard !saved.isEmpty else { return .failure(issues) }
-        do {
-            let manifest = BackupManifest(app: app, savedEntries: saved)
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(manifest).write(to: directory.appendingPathComponent(BackupManifest.filename), options: .atomic)
-            manifestWritten = true
-        } catch {
-            return .failure(error)
-        }
+        guard !saved.isEmpty else { throw issues }
+        let manifest = BackupManifest(app: app, savedEntries: saved)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(manifest).write(to: directory.appendingPathComponent(BackupManifest.filename), options: .atomic)
+        manifestWritten = true
         issues.completed = saved.count
-        return issues.reasons.isEmpty ? .success(()) : .failure(issues)
+        if !issues.reasons.isEmpty { throw issues }
     }
 
     // MARK: - Validation
@@ -385,12 +254,10 @@ actor BackupService {
 
     // MARK: - Helpers
     
-    private func createBackupPath() async -> String {
-        let baseDir = await getBaseDirectory()
-        let timestamp = Self.dateFormatter.string(from: Date())
-        return "\(baseDir)/\(Config.backupPrefix)\(timestamp)"
+    static func destination(in root: URL, date: Date = .now) -> URL {
+        root.appendingPathComponent(Config.backupPrefix + dateFormatter.string(from: date), isDirectory: true)
     }
-    
+
     private func parseBackupDate(from name: String) -> Date? {
         let dateString = name.replacingOccurrences(of: Config.backupPrefix, with: "")
         return Self.dateFormatter.date(from: dateString)
