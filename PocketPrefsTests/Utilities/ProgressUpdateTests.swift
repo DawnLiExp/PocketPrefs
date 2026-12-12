@@ -90,23 +90,23 @@ struct ProgressUpdateTests {
 
 @Suite("备份与恢复的进度展示")
 struct OperationProgressTests {
-    @Test("短任务共享一秒展示时间，圆环闭合后保留成功提示")
+    @Test("短任务共享 600 毫秒进度动画，圆环闭合后保留成功提示")
     func quickCompletion() {
         let start = ContinuousClock.now
         var progress = OperationProgress(now: start)
         progress.receive(ProgressUpdate(fraction: 0.5), at: start)
-        let update = start + .milliseconds(250)
+        let update = start + .milliseconds(150)
         #expect(progress.value(at: update) == 0.25)
         let result = OperationSummary(kind: .backup, result: TransferResult(successCount: 2, failedApps: [], totalProcessed: 2))
         let deadline = progress.finish(with: result, at: update, reduceMotion: false)
-        #expect(deadline == start + .milliseconds(1600))
+        #expect(deadline == start + .milliseconds(1100))
         #expect(progress.completionMessage?.contains("2") == true)
         #expect(progress.value(at: update) == 0.25)
-        #expect(progress.value(at: start + .milliseconds(750)) == 0.75)
-        #expect(progress.value(at: start + .seconds(1)) == 1)
+        #expect(progress.value(at: start + .milliseconds(450)) == 0.75)
+        #expect(progress.value(at: start + .milliseconds(600)) == 1)
     }
 
-    @Test("长任务不超前，不重复等待一秒，密集消息不排队")
+    @Test("长任务按实际进度推进，完成时只补最后一段，密集消息不排队")
     func slowCompletion() {
         let start = ContinuousClock.now
         var progress = OperationProgress(now: start)
@@ -118,7 +118,7 @@ struct OperationProgressTests {
         #expect(progress.value(at: finish) == 0.4)
         let result = OperationSummary(kind: .restore, result: TransferResult(successCount: 5, failedApps: [], totalProcessed: 5))
         let deadline = progress.finish(with: result, at: finish, reduceMotion: false)
-        #expect(deadline == finish + .milliseconds(780))
+        #expect(deadline == finish + .milliseconds(680))
         #expect(progress.completionMessage?.contains("5") == true)
         #expect(progress.value(at: finish) == 0.4)
         #expect(progress.value(at: finish + .milliseconds(200)) == 1)
@@ -130,7 +130,7 @@ struct OperationProgressTests {
         var progress = OperationProgress(now: start)
         let result = OperationSummary(kind: .restore, result: TransferResult(successCount: 1, failedApps: [], totalProcessed: 1))
         let deadline = progress.finish(with: result, at: start, reduceMotion: true)
-        #expect(deadline == start + .milliseconds(600))
+        #expect(deadline == start + .milliseconds(500))
         #expect(progress.target == 1)
         #expect(progress.completionMessage != nil)
     }

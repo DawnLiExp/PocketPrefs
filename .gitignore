@@ -38,6 +38,7 @@ Tree.md
 /local
 AGENTS.md
 /.kiro
+/output
 
 # Local development rules and documentation
 /.agents/

@@ -71,7 +71,7 @@ struct OperationProgress {
             String(localized: "Operation_Restore_Complete", defaultValue: "Restored settings for \(result.successCount) apps")
         }
         advance(to: 1, at: now)
-        return (reduceMotion ? now : end) + .milliseconds(600)
+        return (reduceMotion ? now : end) + .milliseconds(500)
     }
 
     private mutating func advance(to fraction: Double, at now: Instant) {
@@ -79,8 +79,8 @@ struct OperationProgress {
         initialFraction = value(at: now)
         segmentStart = now
         target = fraction
-        // Fast updates share a single one-second sweep. Later updates only smooth the latest step.
-        end = max(start + .seconds(fraction), now + .milliseconds(180))
+        // Fast updates share one sweep. Later updates only smooth the latest step.
+        end = max(start + .milliseconds(600 * fraction), now + .milliseconds(180))
     }
 
     func value(at now: Instant) -> Double {
