@@ -76,7 +76,7 @@ final class BackupManagementViewModel {
     // MARK: - Dependencies
 
     private let managementService: BackupManagementService
-    private let fileOps = FileOperationService.shared
+    private(set) var sizeRevision = UUID()
     private let logger = Logger(subsystem: "com.me2.PocketPrefs", category: "BackupManagementViewModel")
     @ObservationIgnored private var pendingMutationTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private let scanOperation: @MainActor () async -> [BackupInfo]
@@ -100,18 +100,17 @@ final class BackupManagementViewModel {
 
     func loadBackups() async {
         isLoading = true
+        sizeRevision = UUID()
         defer { isLoading = false }
 
-        backups = await scanOperation()
+        let scanned = await scanOperation()
+        guard !Task.isCancelled else { return }
+        backups = scanned
         reconcileSelectionWithCurrentBackups()
 
         selectedDetailAppIds.removeAll()
 
-        await computeBackupSizes()
-
-        if let detail = detailBackup {
-            await computeAppSizes(for: detail)
-        }
+        sizeRevision = UUID()
     }
 
     func reconcileSelectionWithCurrentBackups() {
@@ -126,17 +125,21 @@ final class BackupManagementViewModel {
 
     // MARK: - Size Computation
 
-    private func computeBackupSizes() async {
-        for backup in backups where backupSizeCache[backup.id] == nil {
-            let size = await fileOps.calculateFileSize(at: backup.path)
-            backupSizeCache[backup.id] = size
-        }
-    }
-
-    private func computeAppSizes(for backup: BackupInfo) async {
-        for app in backup.apps where appSizeCache[app.id] == nil {
-            let size = await fileOps.calculateFileSize(at: app.path)
-            appSizeCache[app.id] = size
+    /// A visible row or the current detail owns this task; SwiftUI cancels it on disappearance.
+    func loadSizes(for backup: BackupInfo) async {
+        guard !isLoading, backupSizeCache[backup.id] == nil else { return }
+        let revision = sizeRevision
+        do {
+            let sizes = try await FileSizeService.shared.measure(at: backup.path, withChildSizes: true)
+            guard !Task.isCancelled, revision == sizeRevision else { return }
+            backupSizeCache[backup.id] = FileSizeService.Measurement.display(sizes.bytes)
+            for app in backup.apps {
+                appSizeCache[app.id] = FileSizeService.Measurement.display(sizes.childBytes[app.path] ?? 0)
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            logger.debug("Could not measure \(backup.path): \(error)")
         }
     }
 
@@ -156,7 +159,6 @@ final class BackupManagementViewModel {
         guard canChangeSelection else { return }
         detailBackupId = backup.id
         selectedDetailAppIds.removeAll()
-        Task { await computeAppSizes(for: backup) }
     }
 
     // MARK: - App Selection (right column)

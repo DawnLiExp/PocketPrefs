@@ -141,29 +141,6 @@ actor FileOperationService {
         }
     }
     
-    // MARK: - File Size Calculation
-    
-    func calculateFileSize(at path: String) async -> String {
-        let url = URL(fileURLWithPath: expandPath(path))
-        
-        do {
-            let resourceValues = try url.resourceValues(
-                forKeys: [.totalFileSizeKey, .fileSizeKey, .isDirectoryKey],
-            )
-            
-            let size: Int64 = if resourceValues.isDirectory == true {
-                await calculateDirectorySize(at: url)
-            } else {
-                Int64(resourceValues.totalFileSize ?? resourceValues.fileSize ?? 0)
-            }
-            
-            return formatFileSize(size)
-        } catch {
-            logger.debug("Size calculation failed for: \(path)")
-            return "Not Found"
-        }
-    }
-    
     // MARK: - Private Helpers
     
     private func expandPath(_ path: String) -> String {
@@ -172,37 +149,6 @@ actor FileOperationService {
     
     private func fileExists(atPath path: String) -> Bool {
         fileManager.fileExists(atPath: path)
-    }
-    
-    private func calculateDirectorySize(at url: URL) async -> Int64 {
-        guard let enumerator = fileManager.enumerator(
-            at: url,
-            includingPropertiesForKeys: [.totalFileSizeKey, .fileSizeKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants],
-        ) else {
-            return 0
-        }
-        
-        let fileURLs = enumerator.compactMap { $0 as? URL }
-        
-        return fileURLs.reduce(0) { total, fileURL in
-            guard let resourceValues = try? fileURL.resourceValues(
-                forKeys: [.totalFileSizeKey, .fileSizeKey],
-            ) else {
-                return total
-            }
-            
-            let fileSize = Int64(resourceValues.totalFileSize ?? resourceValues.fileSize ?? 0)
-            return total + fileSize
-        }
-    }
-    
-    private func formatFileSize(_ size: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.includesUnit = true
-        formatter.isAdaptive = true
-        return formatter.string(fromByteCount: size)
     }
 }
 

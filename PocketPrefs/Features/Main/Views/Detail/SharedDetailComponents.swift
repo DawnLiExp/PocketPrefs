@@ -108,20 +108,16 @@ struct ConfigPathItem: View {
                 isHovered = hovering
             }
         }
-        .onAppear {
-            Task {
-                let calculatedSize = await FileOperationService.shared.calculateFileSize(at: path)
-                await MainActor.run {
-                    var transaction = Transaction(animation: nil)
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) {
-                        fileSize = calculatedSize
-                    }
-                }
+        .task(id: path) {
+            guard let size = try? await FileSizeService.shared.measure(at: path), !Task.isCancelled else { return }
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                fileSize = FileSizeService.Measurement.display(size.bytes)
             }
         }
     }
-    
+
     private func showInFinder() {
         let expandedPath = NSString(string: path).expandingTildeInPath
         let url = URL(fileURLWithPath: expandedPath)

@@ -71,12 +71,17 @@ struct BatchDeletionTests {
         try Data(repeating: 0x41, count: 65_536).write(to: item)
         let model = BackupManagementViewModel(scanOperation: { fixture.backups }, deleteAppOperation: { try fixture.deleteApp($0) })
         await model.loadBackups()
+        #expect(model.canChangeSelection && model.backupSizeCache.isEmpty)
+        await model.loadSizes(for: backup)
         let old = try #require(model.backupSizeCache[backup.id])
         model.selectedDetailAppIds = Set(backup.apps.prefix(2).map(\.id))
         model.deleteSelectedDetailApps()
         let confirmation = try #require(model.pendingAlert)
         confirmation.primaryAction()
         await model.waitForPendingMutations()
+        #expect(model.backupSizeCache[backup.id] == nil)
+        let remaining = try #require(model.detailBackup)
+        await model.loadSizes(for: remaining)
         let after = try #require(model.backupSizeCache[backup.id])
         #expect(after != old)
         #expect(model.selectedDetailAppIds == [backup.apps[1].id])
@@ -84,7 +89,10 @@ struct BatchDeletionTests {
         let changed = URL(fileURLWithPath: backup.apps[1].path).appending(path: "data")
         try Data(repeating: 0x42, count: 131_072).write(to: changed)
         await model.refresh()
+        #expect(model.backupSizeCache[backup.id] == nil)
+        await model.loadSizes(for: remaining)
         #expect(model.backupSizeCache[backup.id] != after)
+        #expect(model.appSizeCache[backup.apps[1].id] == FileSizeService.Measurement.display(131_072))
     }
 }
 

@@ -126,6 +126,11 @@ struct BackupListRow: View {
         .padding(.vertical, 8)
         .cardEffect(isSelected: viewModel.detailBackup?.id == backup.id)
         .rowFocusOutline(focus.wrappedValue == backup.id)
+        .task(id: viewModel.detailBackup?.id == backup.id ? nil : viewModel.sizeRevision) {
+            if viewModel.detailBackup?.id != backup.id {
+                await viewModel.loadSizes(for: backup)
+            }
+        }
         .onHover { hovering in
             withAnimation(DesignConstants.Animation.quick) {
                 isHovered = hovering
@@ -212,6 +217,8 @@ struct BackupDetailColumn: View {
                         backup: backup,
                         totalSize: viewModel.backupSizeCache[backup.path]
                     )
+                    .task(id: viewModel.sizeRevision) { await viewModel.loadSizes(for: backup) }
+                    .id(backup.id)
                     .padding(16)
 
                     Divider()

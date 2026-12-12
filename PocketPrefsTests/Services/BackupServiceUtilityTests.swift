@@ -78,4 +78,24 @@ struct BackupServiceUtilityTests {
         let managed = await scanner.scanBackups(for: .management)
         #expect(managed.first?.apps.first?.fileDates.isEmpty == true)
     }
+
+    @Test("目录按实际文件字节统计，包括隐藏配置与包内文件，不计目录元数据")
+    func sizesIncludeHiddenAndPackages() async throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let first = temp.url.appending(path: "First")
+        let nested = first.appending(path: "Content.app/Contents")
+        let second = temp.url.appending(path: "Second")
+        for folder in [nested, second] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try Data(repeating: 1, count: 17).write(to: first.appending(path: ".gitconfig"))
+        try Data(repeating: 1, count: 20).write(to: nested.appending(path: "data"))
+        try Data(repeating: 1, count: 8).write(to: second.appending(path: "prefs"))
+        try Data(repeating: 1, count: 3).write(to: temp.url.appending(path: ".note"))
+        let sizes = try await FileSizeService.shared.measure(at: temp.url.path, withChildSizes: true)
+        #expect(sizes.bytes == 48)
+        #expect(sizes.childBytes[first.path] == 37)
+        #expect(sizes.childBytes[second.path] == 8)
+    }
 }
