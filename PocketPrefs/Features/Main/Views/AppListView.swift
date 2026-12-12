@@ -237,7 +237,7 @@ struct AppListHeader: View {
                 }
             }
 
-            if mainViewModel.isIncrementalMode, hasAvailableBackups {
+            if mainViewModel.isIncrementalMode {
                 IncrementalBaseSelector()
                     .padding(.top, 0)
             }
@@ -280,7 +280,7 @@ struct IncrementalModeToggle: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .toggleStyle(CustomCheckboxToggleStyle())
-            .disabled(!hasAvailableBackups)
+            .disabled(!hasAvailableBackups && !mainViewModel.isIncrementalMode)
 
             Button(action: { showingHelp.toggle() }) {
                 Image(systemName: "questionmark.circle")
@@ -324,10 +324,16 @@ struct IncrementalBaseSelector: View {
             HStack(spacing: 8) {
                 BackupSelectionMenu(
                     backups: coordinator.currentBackups, selectedBackup: mainViewModel.incrementalBaseBackup,
-                    label: "Select_Base_Backup_Label", onSelect: mainViewModel.selectIncrementalBase)
+                    label: "Select_Base_Backup_Label", onSelect: mainViewModel.selectIncrementalBase, forIncremental: true)
                 RefreshButton(isRefreshing: localRefreshing, isEnabled: !localRefreshing) {
                     Task { @MainActor in await refreshBackups() }
                 }
+            }
+            if mainViewModel.incrementalBaseBackup == nil {
+                Text("Incremental_Reselect_Base")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

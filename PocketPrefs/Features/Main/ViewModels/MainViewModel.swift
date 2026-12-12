@@ -19,22 +19,23 @@ final class MainViewModel {
     
     // MARK: - Incremental Backup State
     
-    var isIncrementalMode = false
-    @ObservationIgnored private var _incrementalBaseBackupId: String?
+    var isIncrementalMode = false {
+        didSet {
+            if isIncrementalMode && !oldValue && incrementalBaseID == nil {
+                incrementalBaseID = coordinator.currentBackups.first(where: \.canBeIncrementalBase)?.id
+            }
+        }
+    }
+    private var incrementalBaseID: String?
 
     var incrementalBaseBackup: BackupInfo? {
-        if let id = _incrementalBaseBackupId,
-           let matched = coordinator.currentBackups.first(where: { $0.id == id })
-        {
-            return matched
-        }
-        return coordinator.currentBackups.first
+        coordinator.currentBackups.first { $0.id == incrementalBaseID && $0.canBeIncrementalBase }
     }
-    
+
     // MARK: - Dependencies
     
     private let coordinator: MainCoordinator
-    typealias BackupOperation = @MainActor ([AppConfig], BackupInfo?, @escaping ProgressHandler) async -> BackupResult
+    typealias BackupOperation = @MainActor ([AppConfig], BackupMode, @escaping ProgressHandler) async -> BackupResult
     typealias RestoreOperation = @MainActor (BackupInfo, Bool, @escaping ProgressHandler) async -> RestoreResult
     @ObservationIgnored private let backupOperation: BackupOperation
     @ObservationIgnored private let restoreOperation: RestoreOperation
@@ -50,8 +51,8 @@ final class MainViewModel {
         restoreBackupPreference: @escaping @MainActor () -> Bool = { PreferencesManager.shared.createBackupBeforeRestore }
     ) {
         self.coordinator = coordinator
-        self.backupOperation = backupOperation ?? { apps, base, progress in
-            await coordinator.performBackupOperation(apps: apps, incrementalBase: base, onProgress: progress)
+        self.backupOperation = backupOperation ?? { apps, mode, progress in
+            await coordinator.performBackupOperation(apps: apps, mode: mode, onProgress: progress)
         }
         self.restoreOperation = restoreOperation ?? { backup, createBackup, progress in
             await coordinator.performRestoreOperation(backup: backup, createBackupBeforeRestore: createBackup, onProgress: progress)
@@ -85,17 +86,27 @@ final class MainViewModel {
     
     /// Select base backup for incremental operations
     func selectIncrementalBase(_ backup: BackupInfo) {
-        _incrementalBaseBackupId = backup.id
-        coordinator.selectIncrementalBase(backup)
+        guard backup.canBeIncrementalBase else { return }
+        incrementalBaseID = backup.id
     }
     
     /// Request backup operation
     func requestBackup() {
         guard !isProcessing, operationResult == nil else { return }
         let apps = coordinator.currentApps
-        let base = isIncrementalMode ? incrementalBaseBackup : nil
+        var mode = BackupMode.regular
+        if isIncrementalMode {
+            guard let base = incrementalBaseBackup else {
+                operationResult = OperationSummary(backup: BackupResult(
+                    notice: String(localized: "Incremental_Reselect_Base"),
+                    successCount: 0, failedApps: [], totalProcessed: 0
+                ))
+                return
+            }
+            mode = .incremental(base)
+        }
         startOperation { [backupOperation] progress in
-            OperationSummary(backup: await backupOperation(apps, base, progress))
+            OperationSummary(backup: await backupOperation(apps, mode, progress))
         }
     }
     

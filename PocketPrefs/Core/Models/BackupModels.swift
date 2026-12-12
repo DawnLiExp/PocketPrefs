@@ -18,6 +18,9 @@ struct BackupInfo: Identifiable, Hashable {
     let name: String
     let date: Date
     var apps: [BackupAppInfo] = []
+    var scanIssues: [String] = []
+
+    var canBeIncrementalBase: Bool { !apps.isEmpty && scanIssues.isEmpty }
 
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
@@ -27,7 +30,8 @@ struct BackupInfo: Identifiable, Hashable {
         lhs.path == rhs.path &&
             lhs.name == rhs.name &&
             lhs.date == rhs.date &&
-            lhs.apps == rhs.apps
+            lhs.apps == rhs.apps &&
+            lhs.scanIssues == rhs.scanIssues
     }
 }
 
@@ -69,6 +73,11 @@ struct BackupAppInfo: Identifiable, Hashable {
     let category: AppCategory // Add category for icon retrieval
     var backupEntries: [BackupEntry]?
 
+    func hasSameArchive(as other: BackupAppInfo) -> Bool {
+        path == other.path && bundleId == other.bundleId
+            && configPaths == other.configPaths && backupEntries == other.backupEntries
+    }
+
     func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }
@@ -87,7 +96,13 @@ struct BackupAppInfo: Identifiable, Hashable {
 
 // MARK: - Backup Operation Result
 
+enum BackupMode {
+    case regular
+    case incremental(BackupInfo)
+}
+
 struct BackupResult {
+    var notice: String? = nil
     let successCount: Int
     let failedApps: [(name: String, error: Error)]
     let totalProcessed: Int
@@ -164,6 +179,7 @@ struct OperationSummary: Identifiable {
 
     init(backup result: BackupResult) {
         kind = .backup
+        notice = result.notice
         successCount = result.successCount
         totalProcessed = result.totalProcessed
         failures = result.failedApps.map { Failure(name: $0.name, error: $0.error) }

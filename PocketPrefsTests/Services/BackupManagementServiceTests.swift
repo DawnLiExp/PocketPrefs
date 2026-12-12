@@ -109,7 +109,7 @@ struct BackupManagementServiceTests {
         // Array is intentionally [older, newer] — merge must sort by date, not input order
         let mergedPath = try await service.mergeBackups([older, newer], baseDir: tempDir.url.path)
 
-        let scanned = await BackupService().scanAppsInBackup(at: mergedPath)
+        let scanned = await BackupService().readArchive(at: mergedPath).apps
         let winner = try #require(scanned.first { $0.bundleId == "com.some.app" })
         let markerURL = URL(fileURLWithPath: winner.path).appending(path: "marker.txt")
         let content = try String(contentsOf: markerURL, encoding: .utf8)
@@ -136,7 +136,7 @@ struct BackupManagementServiceTests {
 
         let mergedPath = try await service.mergeBackups([b1, b2], baseDir: tempDir.url.path)
 
-        let scanned = await BackupService().scanAppsInBackup(at: mergedPath)
+        let scanned = await BackupService().readArchive(at: mergedPath).apps
         #expect(Set(scanned.map(\.bundleId)) == ["com.app.a", "com.app.b"])
         for app in scanned {
             let marker = URL(fileURLWithPath: app.path).appending(path: "marker.txt")

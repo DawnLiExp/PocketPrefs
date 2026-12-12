@@ -40,12 +40,12 @@ actor BackupService {
     /// Performs backup operation with optional incremental mode
     /// - Parameters:
     ///   - apps: Available applications for backup
-    ///   - incrementalBase: Base backup for incremental mode (if valid)
+    ///   - mode: Explicit selection captured at the start of the request
     ///   - onProgress: Progress callback handler
     /// - Returns: Backup result with success/failure statistics
     func performBackup(
         apps: [AppConfig],
-        incrementalBase: BackupInfo? = nil,
+        mode: BackupMode = .regular,
         onProgress: ProgressHandler? = nil,
     ) async -> BackupResult {
         let selectedApps = apps.filter { $0.isSelected && $0.isInstalled }
@@ -57,22 +57,20 @@ actor BackupService {
         
         await onProgress?(.idle)
         
-        let isIncrementalValid = await validateIncrementalBase(incrementalBase)
-        
-        if isIncrementalValid, let baseBackup = incrementalBase {
+        switch mode {
+        case .incremental(let baseBackup):
+            guard validateIncrementalBase(baseBackup) else {
+                let notice = String(localized: "Incremental_Reselect_Base") + "\n" + baseBackup.path
+                return BackupResult(notice: notice, successCount: 0, failedApps: [], totalProcessed: 0)
+            }
             return await performIncrementalBackup(
-                selectedApps: selectedApps,
-                baseBackup: baseBackup,
-                onProgress: onProgress,
+                selectedApps: selectedApps, baseBackup: baseBackup, onProgress: onProgress
             )
-        } else {
-            return await performRegularBackup(
-                selectedApps: selectedApps,
-                onProgress: onProgress,
-            )
+        case .regular:
+            return await performRegularBackup(selectedApps: selectedApps, onProgress: onProgress)
         }
     }
-    
+
     // MARK: - Regular Backup
     
     private func performRegularBackup(
@@ -150,8 +148,7 @@ actor BackupService {
         selectedBundleIds: Set<String>,
         to destinationDir: String,
     ) async -> BackupResult {
-        let baseApps = await scanAppsInBackup(at: baseBackup.path)
-        let unselectedApps = baseApps.filter { !selectedBundleIds.contains($0.bundleId) }
+        let unselectedApps = baseBackup.apps.filter { !selectedBundleIds.contains($0.bundleId) }
         
         guard !unselectedApps.isEmpty else {
             return BackupResult(successCount: 0, failedApps: [], totalProcessed: 0)
@@ -288,11 +285,16 @@ actor BackupService {
 
     // MARK: - Validation
     
-    private func validateIncrementalBase(_ baseBackup: BackupInfo?) async -> Bool {
-        guard let baseBackup else { return false }
-        return FileManager.default.fileExists(atPath: baseBackup.path)
+    private func validateIncrementalBase(_ backup: BackupInfo) -> Bool {
+        guard backup.canBeIncrementalBase else { return false }
+        let current = readArchive(at: backup.path)
+        guard current.issues.isEmpty, current.apps.count == backup.apps.count else { return false }
+        let byPath = Dictionary(uniqueKeysWithValues: current.apps.map { ($0.path, $0) })
+        return backup.apps.allSatisfy { expected in
+            byPath[expected.path]?.hasSameArchive(as: expected) == true
+        }
     }
-    
+
     // MARK: - Backup Scanning
     
     /// Scans backup directory for existing backups
@@ -315,6 +317,10 @@ actor BackupService {
             for dirName in backupDirs {
                 let backupPath = "\(baseDir)/\(dirName)"
                 
+                var isDirectory: ObjCBool = false
+                guard fileManager.fileExists(atPath: backupPath, isDirectory: &isDirectory),
+                      isDirectory.boolValue else { continue }
+
                 guard let date = parseBackupDate(from: dirName) else {
                     logger.warning("Skipping backup '\(dirName)' due to unparseable date format")
                     continue
@@ -326,9 +332,13 @@ actor BackupService {
                     date: date,
                 )
                 
-                backup.apps = await scanAppsInBackup(at: backupPath)
+                (backup.apps, backup.scanIssues) = readArchive(at: backupPath)
+                for index in backup.apps.indices {
+                    let id = backup.apps[index].bundleId
+                    backup.apps[index].isCurrentlyInstalled = await fileOps.checkIfAppInstalled(bundleId: id)
+                }
                 
-                if !backup.apps.isEmpty {
+                if !backup.apps.isEmpty || !backup.scanIssues.isEmpty {
                     backups.append(backup)
                 }
             }
@@ -340,62 +350,39 @@ actor BackupService {
         }
     }
     
-    func scanAppsInBackup(at path: String) async -> [BackupAppInfo] {
-        let fileManager = FileManager.default
+    /// Preserve readable apps even if a sibling cannot be decoded. Inheriting requires the full list.
+    func readArchive(at path: String) -> (apps: [BackupAppInfo], issues: [String]) {
+        let manager = FileManager.default
+        let root = URL(fileURLWithPath: path, isDirectory: true)
         var apps: [BackupAppInfo] = []
-        
+        var issues: [String] = []
         do {
-            let appDirs = try fileManager.contentsOfDirectory(atPath: path)
-                .filter { !$0.hasPrefix(".") }
-            
-            for appDir in appDirs {
-                if let backupApp = await loadBackupApp(
-                    from: appDir,
-                    at: path,
-                ) {
-                    apps.append(backupApp)
+            let children = try manager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])
+            for directory in children where !directory.lastPathComponent.hasPrefix(".") {
+                let url = directory.appendingPathComponent(BackupManifest.filename)
+                do {
+                    guard try directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else { continue }
+                    let manifest = try JSONDecoder().decode(BackupManifest.self, from: Data(contentsOf: url))
+                    let config = manifest.app
+                    let plan = BackupManifest.restorePlan(paths: config.configPaths, mapping: manifest.entries)
+                    if plan.entries.isEmpty || !plan.issues.reasons.isEmpty {
+                        issues.append(AppError.invalidBackupFormat(path: url.path).localizedDescription)
+                    }
+                    apps.append(BackupAppInfo(
+                        name: config.name, path: directory.path, bundleId: config.bundleId,
+                        configPaths: config.configPaths, isCurrentlyInstalled: false, isSelected: false,
+                        category: config.category, backupEntries: manifest.entries
+                    ))
+                } catch {
+                    issues.append("\(url.path) — \(error.localizedDescription)")
                 }
             }
         } catch {
-            logger.error("Failed to scan apps in backup: \(error)")
+            issues.append("\(path) — \(error.localizedDescription)")
         }
-        
-        return apps
+        return (apps, issues.sorted())
     }
-    
-    private func loadBackupApp(from appDir: String, at basePath: String) async -> BackupAppInfo? {
-        let appPath = "\(basePath)/\(appDir)"
-        let configPath = "\(appPath)/\(BackupManifest.filename)"
-        
-        guard FileManager.default.fileExists(atPath: configPath) else {
-            return nil
-        }
-        
-        do {
-            let configData = try Data(contentsOf: URL(fileURLWithPath: configPath))
-            let manifest = try JSONDecoder().decode(BackupManifest.self, from: configData)
-            let appConfig = manifest.app
 
-            let isInstalled = await fileOps.checkIfAppInstalled(
-                bundleId: appConfig.bundleId,
-            )
-            
-            return BackupAppInfo(
-                name: appConfig.name,
-                path: appPath,
-                bundleId: appConfig.bundleId,
-                configPaths: appConfig.configPaths,
-                isCurrentlyInstalled: isInstalled,
-                isSelected: false,
-                category: appConfig.category,
-                backupEntries: manifest.entries,
-            )
-        } catch {
-            logger.error("Failed to read app config for \(appDir): \(error)")
-            return nil
-        }
-    }
-    
     // MARK: - Helpers
     
     private func createBackupPath() async -> String {

@@ -157,7 +157,7 @@ struct BackupRoundTripTests {
         let original = try #require(bases.first)
         try write("new A", to: first)
         try write("new B", to: second)
-        let result = await incremental.performBackup(apps: [a], incrementalBase: original)
+        let result = await incremental.performBackup(apps: [a], mode: .incremental(original))
         #expect(result.successCount == 2)
         let backups = await incremental.scanBackups()
         let snapshot = try #require(backups.first)
@@ -171,7 +171,7 @@ struct BackupRoundTripTests {
         let entry = try #require(archivedB.backupEntries?.first)
         try FileManager.default.removeItem(at: URL(fileURLWithPath: archivedB.path).appending(path: entry.storedName))
         let retry = BackupService(baseDirectory: temp.url.appending(path: "other-incremental"))
-        let incomplete = await retry.performBackup(apps: [a], incrementalBase: original)
+        let incomplete = await retry.performBackup(apps: [a], mode: .incremental(original))
         #expect(incomplete.successCount == 1 && incomplete.failedApps.count == 1)
         let retried = await retry.scanBackups()
         #expect(retried.first?.apps.map(\.bundleId) == [a.bundleId])
@@ -209,5 +209,45 @@ struct BackupRoundTripTests {
         #expect(try Data(contentsOf: shared) == Data("live".utf8))
         #expect(try Data(contentsOf: previous) == Data("prior".utf8))
         #expect(try Data(contentsOf: other) == Data("independent".utf8))
+    }
+
+    @Test("基准消失、清单丢失或损坏时不能降级为普通备份", arguments: ["directory", "missing", "corrupt"])
+    func damagedBase(change: String) async throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let base = BackupService(baseDirectory: temp.url.appending(path: "base"))
+        let output = temp.url.appending(path: "output")
+        let incremental = BackupService(baseDirectory: output)
+        let a = temp.url.appending(path: "live/a")
+        let b = temp.url.appending(path: "live/b")
+        try write("a", to: a)
+        try write("b", to: b)
+        let update = app("com.test.a", paths: [a])
+        _ = await base.performBackup(apps: [update, app("com.test.b", paths: [b])])
+        try write("not a backup directory", to: temp.url.appending(path: "base/Backup_2026-11-30_12-00-00"))
+        let originals = await base.scanBackups()
+        #expect(originals.count == 1)
+        let original = try #require(originals.first)
+        let archived = try #require(original.apps.first { $0.bundleId == "com.test.b" })
+        let manifest = URL(fileURLWithPath: archived.path).appending(path: BackupManifest.filename)
+        if change == "directory" {
+            try FileManager.default.removeItem(atPath: original.path)
+        } else {
+            if change == "missing" { try FileManager.default.removeItem(at: manifest) }
+            else { try write("{", to: manifest) }
+            let rescanned = await base.scanBackups()
+            let damaged = try #require(rescanned.first)
+            #expect(!damaged.canBeIncrementalBase)
+            #expect(damaged.scanIssues.first?.contains(manifest.path) == true)
+            try write("changed", to: a)
+            let restored = await RestoreService().performRestore(backup: selected(damaged))
+            #expect(restored.successCount == 1)
+            #expect(try Data(contentsOf: a) == Data("a".utf8))
+        }
+        let result = await incremental.performBackup(apps: [update], mode: .incremental(original))
+        let summary = OperationSummary(backup: result)
+        #expect(summary.status == .notPerformed)
+        #expect(summary.notice?.contains(original.path) == true)
+        #expect(!FileManager.default.fileExists(atPath: output.path))
     }
 }

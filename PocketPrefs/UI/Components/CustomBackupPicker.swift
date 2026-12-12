@@ -42,6 +42,7 @@ struct BackupSelectionMenu: View {
     let selectedBackup: BackupInfo?
     let label: LocalizedStringKey
     let onSelect: (BackupInfo) -> Void
+    var forIncremental = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -50,12 +51,15 @@ struct BackupSelectionMenu: View {
                 Button {
                     onSelect(backup)
                 } label: {
-                    if backup.id == selectedBackup?.id {
+                    if forIncremental && !backup.canBeIncrementalBase {
+                        Text(String(localized: "Incremental_Invalid_Base", defaultValue: "\(backup.formattedName) · Incomplete manifest"))
+                    } else if backup.id == selectedBackup?.id {
                         Label(backup.formattedName, systemImage: "checkmark")
                     } else {
                         Text(backup.formattedName)
                     }
                 }
+                .disabled(forIncremental && !backup.canBeIncrementalBase)
             }
         } label: {
             HStack(spacing: 8) {

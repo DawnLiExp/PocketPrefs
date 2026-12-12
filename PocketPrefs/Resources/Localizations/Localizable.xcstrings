@@ -1,6 +1,54 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Incremental_Reselect_Base" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The base backup is unavailable or incomplete. Select a valid backup or turn off incremental mode."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "基准备份不可用或不完整。请重新选择有效备份，或关闭增量模式。"
+          }
+        }
+      }
+    },
+    "Incremental_Invalid_Base" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Incomplete manifest"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · 清单不完整"
+          }
+        }
+      }
+    },
+    "Restore_Incomplete_Manifest" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some manifests are incomplete. Only identifiable items can be restored. Hover for details."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "部分清单不完整，仅能恢复可识别的项目。悬停查看详情。"
+          }
+        }
+      }
+    },
     "Restore_Shared_Destination" : {
       "localizations" : {
         "en" : {

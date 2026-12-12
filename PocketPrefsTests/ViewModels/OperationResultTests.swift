@@ -98,6 +98,37 @@ struct OperationResultTests {
         #expect(model.operationResult?.notice?.isEmpty == false)
         #expect(!model.isProcessing)
     }
+
+    @Test("增量选择与实际请求一致，损坏的基准不能被选中")
+    func incrementalSelection() async throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let store = UserConfigStore(storageURL: temp.url.appending(path: "apps.json"))
+        let backups = ["broken", "first", "second"].map { name in
+            BackupInfo(path: name, name: name, date: .now, apps: [.make(name: name)],
+                       scanIssues: name == "broken" ? ["invalid"] : [])
+        }
+        let coordinator = MainCoordinator(backups: backups, userStore: store)
+        var captured: String?
+        let model = MainViewModel(coordinator: coordinator, backupOperation: { _, mode, _ in
+            if case .incremental(let base) = mode { captured = base.id }
+            return BackupResult(successCount: 1, failedApps: [], totalProcessed: 1)
+        })
+        model.isIncrementalMode = true
+        #expect(model.incrementalBaseBackup?.id == "first")
+        model.selectIncrementalBase(backups[2])
+        model.selectIncrementalBase(backups[0])
+        #expect(model.incrementalBaseBackup?.id == "second")
+        model.requestBackup()
+        model.selectIncrementalBase(backups[1])
+        await model.waitForOperation()
+        #expect(captured == "second")
+        let missing = MainViewModel(coordinator: MainCoordinator(backups: [backups[0]], userStore: store))
+        missing.isIncrementalMode = true
+        missing.requestBackup()
+        #expect(missing.operationResult?.status == .notPerformed)
+        #expect(missing.operationResult?.notice != nil)
+    }
 }
 
 @MainActor

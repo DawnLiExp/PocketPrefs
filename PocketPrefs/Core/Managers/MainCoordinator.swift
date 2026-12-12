@@ -222,10 +222,6 @@ final class MainCoordinator {
         selectedBackup = backup
     }
     
-    func selectIncrementalBase(_ backup: BackupInfo) {
-        // Managed by MainViewModel
-    }
-    
     // MARK: - App Deletion
     
     /// Precondition: called on @MainActor.
@@ -305,7 +301,7 @@ final class MainCoordinator {
     
     func performBackupOperation(
         apps: [AppConfig],
-        incrementalBase: BackupInfo?,
+        mode: BackupMode,
         onProgress: @escaping ProgressHandler,
     ) async -> BackupResult {
         await onProgress(ProgressUpdate(
@@ -315,7 +311,7 @@ final class MainCoordinator {
         
         let result = await backupService.performBackup(
             apps: apps,
-            incrementalBase: incrementalBase,
+            mode: mode,
             onProgress: onProgress,
         )
         
@@ -343,10 +339,6 @@ final class MainCoordinator {
         await onProgress(.completed(message: result.statusMessage))
         await loadApps()
         return result
-    }
-    
-    func scanAppsInBackup(at path: String) async -> [BackupAppInfo] {
-        await backupService.scanAppsInBackup(at: path)
     }
     
     // MARK: - Private Helpers

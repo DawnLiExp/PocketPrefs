@@ -52,6 +52,12 @@ struct RestoreDetailContent: View {
                         Spacer()
                     }
 
+                    if !backup.scanIssues.isEmpty {
+                        Label("Restore_Incomplete_Manifest", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .help(backup.scanIssues.joined(separator: "\n"))
+                    }
+
                     VStack(alignment: .leading, spacing: 8) {
                         Label(
                             String(localized: "Detail_Restore_Selected_Apps_Count", defaultValue: "\(viewModel.selectedRestoreAppsCount) apps selected"),
