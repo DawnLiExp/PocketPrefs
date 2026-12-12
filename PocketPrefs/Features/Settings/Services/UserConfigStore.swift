@@ -27,6 +27,17 @@ final class UserConfigStore {
     
     private(set) var customApps: [AppConfig] = []
     private(set) var loadError: String?
+    private(set) var activePresets: [AppConfig]
+    private let persistPresetRemoval: (String) -> Void
+
+    var conflictingIDs: Set<String> {
+        var seen = Set(activePresets.map(\.id))
+        var conflicts = Set<String>()
+        for app in customApps where !seen.insert(app.id).inserted {
+            conflicts.insert(app.id)
+        }
+        return conflicts
+    }
     
     private let logger = Logger(subsystem: "com.me2.PocketPrefs", category: "UserConfigStore")
     private let storageURL: URL
@@ -34,6 +45,9 @@ final class UserConfigStore {
     private var continuations: [UUID: AsyncStream<UserConfigEvent>.Continuation] = [:]
     
     private init() {
+        let deleted = DeletedPresetStore.shared
+        activePresets = AppConfig.presetConfigs.filter { !deleted.deletedBundleIds.contains($0.id) }
+        persistPresetRemoval = deleted.markDeleted
         let appSupport = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask,
@@ -51,7 +65,9 @@ final class UserConfigStore {
 
     // IMPORTANT: For testing only. Injects storageURL so tests never touch
     // the real Application Support directory and can be cleaned up after each run.
-    init(storageURL: URL) {
+    init(storageURL: URL, presets: [AppConfig] = []) {
+        activePresets = presets
+        persistPresetRemoval = { _ in }
         self.storageURL = storageURL
         loadCustomApps()
     }
@@ -111,6 +127,7 @@ final class UserConfigStore {
     // MARK: - App Management
 
     func addApp(_ app: AppConfig) throws {
+        try validateNewID(app.id)
         var newApp = app
         newApp.isUserAdded = true
         newApp.category = .custom
@@ -119,6 +136,7 @@ final class UserConfigStore {
     }
 
     func updateApp(_ app: AppConfig) throws {
+        guard !conflictingIDs.contains(app.id) else { throw ConfigurationIDError.duplicate }
         guard let index = customApps.firstIndex(where: { $0.id == app.id }) else { return }
         var apps = customApps
         apps[index] = app
@@ -127,22 +145,51 @@ final class UserConfigStore {
 
     func removeApps(_ appIds: Set<String>) throws {
         guard !appIds.isEmpty else { return }
+        guard conflictingIDs.isDisjoint(with: appIds) else { throw ConfigurationIDError.duplicate }
         try commit(customApps.filter { !appIds.contains($0.id) }, event: .appsRemoved(appIds))
     }
 
-    func batchUpdate(_ apps: [AppConfig]) throws {
-        let normalized = apps.map { app in
-            var modifiedApp = app
-            modifiedApp.isUserAdded = true
-            modifiedApp.category = .custom
-            return modifiedApp
-        }
-        try commit(normalized, event: .batchUpdated(normalized))
+    func apply(_ plan: ImportPlan) throws {
+        guard plan.added + plan.updated > 0 else { return }
+        try commit(plan.apps, event: .batchUpdated(plan.apps))
     }
 
-    // MARK: - Queries
-    
+    func removePreset(_ id: String) {
+        activePresets.removeAll { $0.id == id }
+        persistPresetRemoval(id)
+        broadcast(.batchUpdated(customApps))
+    }
+
+    /// Conflicting custom records cannot safely be addressed by bundle identifier.
+    func removeConflict(at index: Int, matching app: AppConfig) throws {
+        guard conflictingIDs.contains(app.id), customApps.indices.contains(index), customApps[index] == app
+        else { throw ConfigurationIDError.duplicate }
+        var remaining = customApps
+        remaining.remove(at: index)
+        try commit(remaining, event: .batchUpdated(remaining))
+    }
+
     func bundleIdExists(_ bundleId: String) -> Bool {
-        customApps.contains { $0.bundleId == bundleId }
+        activePresets.contains { $0.id == bundleId } || customApps.contains { $0.id == bundleId }
+    }
+
+    func validateNewID(_ id: String) throws {
+        guard Self.validID(id) else { throw ConfigurationIDError.invalid }
+        guard !bundleIdExists(id) else { throw ConfigurationIDError.duplicate }
+    }
+
+    static func validID(_ id: String) -> Bool {
+        id.wholeMatch(of: /[a-zA-Z][a-zA-Z0-9.-]*/) != nil
+    }
+}
+
+enum ConfigurationIDError: LocalizedError {
+    case invalid, duplicate
+
+    var errorDescription: String? {
+        switch self {
+        case .invalid: String(localized: "Settings_Validation_Invalid_BundleId")
+        case .duplicate: String(localized: "Settings_Validation_Duplicate_BundleId")
+        }
     }
 }

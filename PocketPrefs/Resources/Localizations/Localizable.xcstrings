@@ -1,6 +1,134 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Config_ID_Blocked" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup paused for conflicting IDs. Review in Settings → Custom Apps: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下 ID 冲突，已暂停备份。请前往设置 → 自定义应用处理。%@"
+          }
+        }
+      }
+    },
+    "Config_Review_Conflicts" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review conflicting configurations"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "处理配置冲突"
+          }
+        }
+      }
+    },
+    "Config_Conflict_Explanation" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep one entry per ID to enable backup. Removing an entry leaves the original files and backups intact."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每个 ID 只保留一项即可恢复备份功能。移除条目会保留原始配置文件和已有备份。"
+          }
+        }
+      }
+    },
+    "Config_Source_Preset" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Built-in preset"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "内置预设"
+          }
+        }
+      }
+    },
+    "Config_Source_Custom" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom configuration"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义配置"
+          }
+        }
+      }
+    },
+    "Config_Remove_Entry" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove entry"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除此项"
+          }
+        }
+      }
+    },
+    "Import_Plan_Counts" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %1$lld · Replace %2$lld · Unchanged %3$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新增 %1$lld 项 · 替换 %2$lld 项 · 未变化 %3$lld 项"
+          }
+        }
+      }
+    },
+    "Import_Conflict_IDs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conflicting or invalid IDs will be skipped. Existing entries are kept."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以下 ID 冲突或无效，将跳过并保留已有配置。"
+          }
+        }
+      }
+    },
     "Config_Save_Failed" : {
       "localizations" : {
         "en" : {
@@ -1803,22 +1931,6 @@
         }
       }
     },
-    "Import_Apps_With_Paths" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apps with saved paths:"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "包含配置路径的应用："
-          }
-        }
-      }
-    },
     "Import_Button" : {
       "comment" : "Import/Export Feature",
       "localizations" : {
@@ -1832,22 +1944,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "导入"
-          }
-        }
-      }
-    },
-    "Import_Confirmation_Message" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Found %d apps to import:\n• %d new apps will be added\n• %d existing apps will be replaced"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "找到 %d 个应用待导入：\n• %d 个新应用将被添加\n• %d 个已有应用将被替换"
           }
         }
       }
@@ -1966,22 +2062,6 @@
         }
       }
     },
-    "Import_Result" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Import completed:\n• Added: %d apps\n• Replaced: %d apps\n• Skipped: %d apps"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导入完成：\n• 新增：%d 个应用\n• 替换：%d 个应用\n• 跳过：%d 个应用"
-          }
-        }
-      }
-    },
     "Import_Title" : {
       "comment" : "Import Dialog",
       "localizations" : {
@@ -2011,22 +2091,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "从文件导入自定义应用配置"
-          }
-        }
-      }
-    },
-    "Import_Update_Complete" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configuration updated successfully."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "配置已成功更新"
           }
         }
       }

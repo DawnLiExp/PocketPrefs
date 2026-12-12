@@ -120,20 +120,7 @@ final class ImportExportManager {
                 throw ImportError.incompatibleVersion
             }
 
-            let confirmMessage = buildImportConfirmMessage(
-                newApps: exportData.customApps,
-                existingApps: userStore.customApps
-            )
-
-            pendingAlert = AlertModel(
-                title: String(localized: "Import_Confirmation_Title"),
-                message: confirmMessage,
-                primaryLabel: String(localized: "Import_Proceed"),
-                style: .confirm,
-                primaryAction: { [weak self] in
-                    self?.executeImport(exportData: exportData)
-                }
-            )
+            previewImport(exportData.customApps)
         } catch {
             logger.error("Import preparation failed: \(error)")
             let message: String = if let importError = error as? ImportError {
@@ -149,100 +136,25 @@ final class ImportExportManager {
         }
     }
 
-    func executeImport(exportData: ExportData) {
-        do {
-            showImportResult(try mergeImportedApps(exportData.customApps))
-        } catch {
-            pendingAlert = .info(title: String(localized: "Import_Failed"), message: error.localizedDescription)
+    func previewImport(_ imported: [AppConfig]) {
+        let plan = ImportPlan(imported, store: userStore)
+        let title = String(localized: "Import_Confirmation_Title")
+        guard plan.added + plan.updated > 0 else {
+            pendingAlert = .info(title: title, message: plan.summary)
+            return
         }
-    }
-
-    private func mergeImportedApps(_ importedApps: [AppConfig]) throws -> MergeResult {
-        var added = 0
-        var updated = 0
-        var skipped = 0
-
-        var finalApps: [AppConfig] = []
-        let existingByBundleId = Dictionary(
-            userStore.customApps.map { ($0.bundleId, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-
-        for importedApp in importedApps {
-            if let existingApp = existingByBundleId[importedApp.bundleId] {
-                let pathsChanged = Set(existingApp.configPaths) != Set(importedApp.configPaths)
-                let nameChanged = existingApp.name != importedApp.name
-
-                if pathsChanged || nameChanged {
-                    var replacementApp = importedApp
-                    replacementApp.isUserAdded = true
-                    replacementApp.category = .custom
-                    finalApps.append(replacementApp)
-                    updated += 1
-
-                    logger.info("Updated app: \(replacementApp.name) with \(replacementApp.configPaths.count) paths")
-                } else {
-                    finalApps.append(existingApp)
-                    skipped += 1
-                    logger.info("Skipped unchanged app: \(existingApp.name)")
-                }
-            } else {
-                var newApp = importedApp
-                newApp.isUserAdded = true
-                newApp.category = .custom
-                finalApps.append(newApp)
-                added += 1
-
-                logger.info("Added new app: \(newApp.name) with \(newApp.configPaths.count) paths")
+        pendingAlert = AlertModel(
+            title: title, message: plan.preview,
+            primaryLabel: String(localized: "Import_Proceed"), style: .confirm
+        ) { [weak self] in
+            guard let self else { return }
+            do {
+                try userStore.apply(plan)
+                pendingAlert = .info(title: String(localized: "Success"), message: plan.summary)
+            } catch {
+                pendingAlert = .info(title: String(localized: "Import_Failed"), message: error.localizedDescription)
             }
         }
-
-        for existingApp in userStore.customApps {
-            if !importedApps.contains(where: { $0.bundleId == existingApp.bundleId }) {
-                finalApps.append(existingApp)
-            }
-        }
-
-        try userStore.batchUpdate(finalApps)
-
-        return MergeResult(added: added, updated: updated, skipped: skipped)
-    }
-
-    // MARK: - UI Helpers
-
-    /// Shows import result by setting alert state only.
-    private func showImportResult(_ result: MergeResult) {
-        var message = String(localized: "Import_Result", defaultValue: "Import completed:\n• Added: \(result.added) apps\n• Replaced: \(result.updated) apps\n• Skipped: \(result.skipped) apps")
-
-        if result.updated > 0 {
-            message += "\n\n" + String(localized: "Import_Update_Complete")
-        }
-
-        pendingAlert = AlertModel.info(
-            title: String(localized: "Success"),
-            message: message
-        )
-    }
-
-    private func buildImportConfirmMessage(newApps: [AppConfig], existingApps: [AppConfig]) -> String {
-        let existingBundleIds = Set(existingApps.map(\.bundleId))
-        let newCount = newApps.count(where: { !existingBundleIds.contains($0.bundleId) })
-        let updateCount = newApps.count(where: { existingBundleIds.contains($0.bundleId) })
-
-        var detailMessage = String(localized: "Import_Confirmation_Message", defaultValue: "Found \(newApps.count) apps to import:\n• \(newCount) new apps will be added\n• \(updateCount) existing apps will be replaced")
-
-        let appsWithPaths = newApps.filter { !$0.configPaths.isEmpty }
-        if !appsWithPaths.isEmpty {
-            detailMessage += "\n\n" + String(localized: "Import_Apps_With_Paths")
-            for app in appsWithPaths.prefix(5) {
-                detailMessage += "\n• \(app.name): \(String(localized: "Import_Path_Count", defaultValue: "\(app.configPaths.count) path(s)"))"
-            }
-            if appsWithPaths.count > 5 {
-                detailMessage += "\n• ..."
-            }
-        }
-
-        return detailMessage
     }
 
     private func dateString() -> String {
@@ -258,12 +170,6 @@ struct ExportData: Codable {
     let version: Int
     let exportDate: Date
     let customApps: [AppConfig]
-}
-
-struct MergeResult {
-    let added: Int
-    let updated: Int
-    let skipped: Int
 }
 
 enum ImportError: LocalizedError {

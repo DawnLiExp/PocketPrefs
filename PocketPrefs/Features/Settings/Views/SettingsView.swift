@@ -125,16 +125,6 @@ struct SettingsView: View {
             return
         }
         
-        guard customAppManager.isValidBundleId(newAppBundleId) else {
-            validationError = String(localized: "Settings_Validation_Invalid_BundleId")
-            return
-        }
-        
-        guard !customAppManager.userStore.bundleIdExists(newAppBundleId) else {
-            validationError = String(localized: "Settings_Validation_Duplicate_BundleId")
-            return
-        }
-        
         let newApp = customAppManager.createNewApp(
             name: newAppName,
             bundleId: newAppBundleId,
@@ -293,6 +283,7 @@ struct CustomAppsContent: View {
     @Binding var pendingAlert: AlertModel?
     @Environment(\.colorScheme) var colorScheme
     @FocusState private var focusedRowID: String?
+    @State private var reviewingConflicts = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -308,6 +299,15 @@ struct CustomAppsContent: View {
                 
                 Divider()
                 
+                if !customAppManager.userStore.conflictingIDs.isEmpty {
+                    Button {
+                        reviewingConflicts = true
+                    } label: {
+                        Label("Config_Review_Conflicts", systemImage: "exclamationmark.triangle")
+                    }
+                    .padding(8)
+                }
+
                 if filteredApps.isEmpty {
                     EmptyAppsListView(searchActive: !searchText.isEmpty, searchText: searchText)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -356,6 +356,9 @@ struct CustomAppsContent: View {
                     importExportManager: importExportManager,
                     customAppManager: customAppManager,
                 )
+            }
+            .sheet(isPresented: $reviewingConflicts) {
+                ConfigurationConflictsView(store: customAppManager.userStore)
             }
             .frame(width: 320)
             .background(Color.App.background.color(for: colorScheme))

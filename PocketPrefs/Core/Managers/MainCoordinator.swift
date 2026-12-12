@@ -17,6 +17,7 @@ final class MainCoordinator {
     // MARK: - Published State
 
     private(set) var currentApps: [AppConfig] = []
+    private(set) var conflictingAppIDs: [String] = []
     private(set) var availableBackups: [BackupInfo] = []
     private(set) var selectedBackup: BackupInfo?
     
@@ -155,11 +156,10 @@ final class MainCoordinator {
     // MARK: - App Management
     
     func loadApps() async {
-        let deletedPresets = DeletedPresetStore.shared.deletedBundleIds
-        var allApps = AppConfig.presetConfigs
-            .filter { !deletedPresets.contains($0.bundleId) }
-        allApps.append(contentsOf: userStore.customApps)
-        
+        let conflicts = userStore.conflictingIDs
+        conflictingAppIDs = conflicts.sorted()
+        let allApps = (userStore.activePresets + userStore.customApps).filter { !conflicts.contains($0.id) }
+
         await withTaskGroup(of: (String, Bool).self) { group in
             for app in allApps {
                 group.addTask { [weak self] in
@@ -224,15 +224,11 @@ final class MainCoordinator {
     
     // MARK: - App Deletion
     
-    /// Precondition: called on @MainActor.
-    /// For custom apps, delegates to UserConfigStore which fires an event that triggers reload.
-    /// For preset apps, persists the deletion via DeletedPresetStore and triggers reload directly.
     func deleteApp(_ app: AppConfig) throws {
         if app.isUserAdded {
             try userStore.removeApps([app.id])
         } else {
-            DeletedPresetStore.shared.markDeleted(app.bundleId)
-            Task { await loadApps() }
+            userStore.removePreset(app.id)
         }
     }
     

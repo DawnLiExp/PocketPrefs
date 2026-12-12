@@ -51,7 +51,7 @@ struct UserConfigStoreTests {
         let app = AppConfig.makeCustom(name: "New")
         #expect(throws: (any Error).self) { try store.addApp(app) }
         #expect(throws: (any Error).self) { try store.removeApps([app.id]) }
-        #expect(throws: (any Error).self) { try store.batchUpdate([app]) }
+        #expect(throws: (any Error).self) { try store.apply(ImportPlan([app], store: store)) }
         #expect(store.customApps.isEmpty)
         #expect(try Data(contentsOf: url) == original)
     }
@@ -144,31 +144,32 @@ struct UserConfigStoreTests {
         #expect(store.customApps.count == countBefore)
     }
 
-    // MARK: - batchUpdate
+    // MARK: - Import
 
-    @Test("batchUpdate：全量替换 customApps")
-    func batchUpdateReplaces() throws {
+    @Test("应用导入计划保留未涉及的应用")
+    func importKeepsOtherApps() throws {
         let store = UserConfigStore(storageURL: makeTempURL())
         try store.addApp(AppConfig.makeCustom(name: "OldApp"))
         let newApps = [
             AppConfig.makeCustom(name: "BatchApp1"),
             AppConfig.makeCustom(name: "BatchApp2"),
         ]
-        try store.batchUpdate(newApps)
-        #expect(store.customApps.count == 2)
+        try store.apply(ImportPlan(newApps, store: store))
+        #expect(store.customApps.count == 3)
+        #expect(store.customApps.contains { $0.name == "OldApp" })
         #expect(store.customApps.contains { $0.name == "BatchApp1" })
         #expect(store.customApps.contains { $0.name == "BatchApp2" })
     }
 
-    @Test("batchUpdate：每个 app 的 isUserAdded / category 被正规化")
+    @Test("导入统一自定义应用的来源和分类")
     func batchUpdateNormalizes() throws {
         let store = UserConfigStore(storageURL: makeTempURL())
-        // Pass preset-style apps; batchUpdate must enforce isUserAdded/category
+        // Pass preset-style apps; import must enforce isUserAdded/category
         let apps = [
             AppConfig.makePreset(name: "ShouldBeCustom1"),
             AppConfig.makePreset(name: "ShouldBeCustom2"),
         ]
-        try store.batchUpdate(apps)
+        try store.apply(ImportPlan(apps, store: store))
         #expect(store.customApps.allSatisfy { $0.isUserAdded && $0.category == .custom })
     }
 
@@ -189,7 +190,7 @@ struct UserConfigStoreTests {
 
     // MARK: - Event broadcasting
     //
-    // addApp/removeApps/batchUpdate call broadcast(_:) synchronously, which yields
+    // addApp/removeApps/apply call broadcast(_:) synchronously, which yields
     // to all active continuations immediately. Since AsyncStream uses .unbounded
     // buffering, the event is already in the buffer when iterator.next() is awaited.
 
@@ -232,14 +233,14 @@ struct UserConfigStoreTests {
         #expect(ids.contains(stored.id))
     }
 
-    @Test("batchUpdate 广播 .batchUpdated 事件，app 数量匹配")
+    @Test("导入广播 .batchUpdated 事件，app 数量匹配")
     func batchUpdateBroadcastsEvent() async throws {
         let store = UserConfigStore(storageURL: makeTempURL())
         let newApps = [AppConfig.makeCustom(name: "BatchEvt1"), AppConfig.makeCustom(name: "BatchEvt2")]
 
         let stream = store.subscribe()
         var iterator = stream.makeAsyncIterator()
-        try store.batchUpdate(newApps)
+        try store.apply(ImportPlan(newApps, store: store))
 
         let event = await iterator.next()
         guard case .batchUpdated(let apps) = event else {
@@ -267,9 +268,11 @@ struct UserConfigStoreTests {
         #expect(throws: (any Error).self) { try store.addApp(added) }
         #expect(throws: (any Error).self) { try store.updateApp(updated) }
         #expect(throws: (any Error).self) { try store.removeApps([updated.id]) }
-        #expect(throws: (any Error).self) { try store.batchUpdate([added]) }
+        #expect(throws: (any Error).self) { try store.apply(ImportPlan([added], store: store)) }
         let manager = ImportExportManager(userStore: store)
-        manager.executeImport(exportData: ExportData(version: 1, exportDate: .now, customApps: [added]))
+        manager.previewImport([added])
+        let confirmation = try #require(manager.pendingAlert)
+        confirmation.primaryAction()
         #expect(manager.pendingAlert?.title == String(localized: "Import_Failed"))
         #expect(store.customApps == original)
         #expect(try Data(contentsOf: url) == bytes)
@@ -283,5 +286,76 @@ struct UserConfigStoreTests {
         }
         #expect(event.name == "Changed")
         #expect(UserConfigStore(storageURL: url).customApps == [updated])
+    }
+
+    @Test("预览和确认共用计划，跳过预设冲突、重复和未变化项")
+    func importPreviewAndConfirmation() throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let preset = AppConfig.makePreset(name: "Git", bundleId: "git")
+        let url = temp.url.appending(path: "apps.json")
+        let store = UserConfigStore(storageURL: url, presets: [preset])
+        #expect(throws: ConfigurationIDError.duplicate) { try store.addApp(preset) }
+        let first = AppConfig.makeCustom(name: "One")
+        let same = AppConfig.makeCustom(name: "Same")
+        let repeated = AppConfig.makeCustom(name: "Repeat")
+        try store.addApp(first)
+        try store.addApp(same)
+        try store.addApp(repeated)
+        let original = store.customApps
+        var replacement = first
+        replacement.name = "Updated"
+        var conflicting = repeated
+        conflicting.configPaths = ["/example"]
+        let imported = [preset, same, replacement, repeated, conflicting, .makeCustom(name: "New")]
+        let plan = ImportPlan(imported, store: store)
+        #expect(plan.added == 1 && plan.updated == 1 && plan.skipped == 1)
+        #expect(plan.conflicts == ["git", repeated.id])
+        let manager = ImportExportManager(userStore: store)
+        manager.previewImport(imported)
+        let preview = try #require(manager.pendingAlert)
+        #expect(preview.style == .confirm)
+        #expect(preview.message.contains(plan.summary))
+        #expect(preview.message.contains(repeated.id))
+        #expect(store.customApps == original)
+        preview.primaryAction()
+        #expect(manager.pendingAlert?.message == plan.summary)
+        #expect(store.customApps == plan.apps)
+        #expect(store.customApps[2] == original[2])
+        #expect(UserConfigStore(storageURL: url).customApps == plan.apps)
+
+        manager.previewImport([preset, same])
+        #expect(manager.pendingAlert?.style == .info)
+        store.removePreset(preset.id)
+        try store.addApp(preset)
+        #expect(store.customApps.last?.id == preset.id)
+    }
+
+    @Test("历史重复项暂停备份，移除指定条目后只保留另一项")
+    func resolveHistoricalConflict() async throws {
+        let temp = try TempDirectory()
+        defer { temp.cleanup() }
+        let url = temp.url.appending(path: "apps.json")
+        let preset = AppConfig.makePreset(name: "Preset", bundleId: "com.test.preset")
+        let custom = AppConfig.makeCustom(name: "Custom", bundleId: preset.id)
+        let left = AppConfig.makeCustom(name: "Left", bundleId: "com.test.duplicate")
+        let right = AppConfig.makeCustom(name: "Right", bundleId: left.id)
+        let other = AppConfig.makeCustom(name: "Other")
+        try JSONEncoder().encode([custom, left, right, other]).write(to: url)
+        let store = UserConfigStore(storageURL: url, presets: [preset])
+        let coordinator = MainCoordinator(backups: [], userStore: store)
+        await coordinator.loadApps()
+        #expect(Set(coordinator.conflictingAppIDs) == [preset.id, left.id])
+        #expect(coordinator.currentApps.map(\.id) == [other.id])
+        #expect(throws: ConfigurationIDError.duplicate) { try store.removeApps([left.id]) }
+        #expect(throws: ConfigurationIDError.duplicate) { try store.updateApp(custom) }
+        try store.apply(ImportPlan([right, .makeCustom(name: "Extra")], store: store))
+        #expect(Array(store.customApps.prefix(4)) == [custom, left, right, other])
+        try store.removeConflict(at: 1, matching: left)
+        store.removePreset(preset.id)
+        await coordinator.loadApps()
+        #expect(coordinator.conflictingAppIDs.isEmpty)
+        #expect(coordinator.app(withID: preset.id)?.name == "Custom")
+        #expect(coordinator.app(withID: left.id)?.name == "Right")
     }
 }

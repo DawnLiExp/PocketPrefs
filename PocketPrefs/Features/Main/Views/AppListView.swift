@@ -158,6 +158,15 @@ struct AppListHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
+            if !coordinator.conflictingAppIDs.isEmpty {
+                let ids = coordinator.conflictingAppIDs.joined(separator: ", ")
+                Label(String(localized: "Config_ID_Blocked", defaultValue: "Backup paused for conflicting IDs. Review in Settings → Custom Apps: \(ids)"),
+                      systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .lineLimit(3)
+                    .help(ids)
+            }
+
             // Search field with sort button
             HStack(spacing: 0) {
                 Image(systemName: "magnifyingglass")

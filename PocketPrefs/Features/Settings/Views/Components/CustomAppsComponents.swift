@@ -468,7 +468,7 @@ struct ImportExportToolbar: View {
                     .font(DesignConstants.Typography.caption)
             }
             .buttonStyle(ToolbarButtonStyle())
-            .disabled(customAppManager.customApps.isEmpty || isImporting || isExporting)
+            .disabled(customAppManager.userStore.customApps.isEmpty || isImporting || isExporting)
             .help(exportTooltip)
             
             Spacer()
