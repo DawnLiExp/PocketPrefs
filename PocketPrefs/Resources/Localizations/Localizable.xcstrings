@@ -1027,13 +1027,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Starting configuration backup..."
+            "value" : "Backing up configurations…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在开始配置备份..."
+            "value" : "正在备份配置…"
           }
         }
       }
@@ -2404,13 +2404,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Starting configuration restore..."
+            "value" : "Restoring configurations…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在开始配置恢复..."
+            "value" : "正在恢复配置…"
           }
         }
       }

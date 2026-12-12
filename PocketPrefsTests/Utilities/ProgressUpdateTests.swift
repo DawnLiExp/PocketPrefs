@@ -86,3 +86,34 @@ struct ProgressUpdateTests {
                 ProgressUpdate(fraction: 0.5, message: "b"))
     }
 }
+
+@Suite("备份与恢复的进度展示")
+struct OperationProgressTests {
+    @Test("短任务共享一秒展示时间，途中更新从当前画面继续")
+    func quickCompletion() {
+        let start = ContinuousClock.now
+        var progress = OperationProgress(now: start)
+        progress.receive(ProgressUpdate(fraction: 0.5), at: start)
+        let update = start + .milliseconds(250)
+        #expect(progress.value(at: update) == 0.25)
+        progress.advance(to: 1, at: update)
+        #expect(progress.value(at: update) == 0.25)
+        #expect(progress.value(at: start + .milliseconds(750)) == 0.75)
+        #expect(progress.value(at: start + .seconds(1)) == 1)
+    }
+
+    @Test("长任务不超前，不重复等待一秒，密集消息不排队")
+    func slowCompletion() {
+        let start = ContinuousClock.now
+        var progress = OperationProgress(now: start)
+        progress.receive(ProgressUpdate(fraction: 0, message: "Start"), at: start)
+        progress.receive(ProgressUpdate(fraction: 0.2, message: "Alpha"), at: start + .milliseconds(50))
+        progress.receive(ProgressUpdate(fraction: 0.4, message: "Beta"), at: start + .milliseconds(350))
+        let finish = start + .seconds(3)
+        #expect(progress.messages.map(\.text) == ["Start", "Beta"])
+        #expect(progress.value(at: finish) == 0.4)
+        progress.advance(to: 1, at: finish)
+        #expect(progress.value(at: finish) == 0.4)
+        #expect(progress.value(at: finish + .milliseconds(200)) == 1)
+    }
+}

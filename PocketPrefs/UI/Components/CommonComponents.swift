@@ -9,9 +9,14 @@ import SwiftUI
 
 // MARK: - Progress View
 
+struct ProgressMessage: Identifiable, Equatable {
+    let id = UUID()
+    let text: String
+}
+
 struct ProgressView: View {
     let progress: Double
-    let messageHistory: [String]
+    let messageHistory: [ProgressMessage]
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -22,25 +27,29 @@ struct ProgressView: View {
 
             // Scrolling message history (max 3 lines)
             VStack(spacing: 8) {
-                ForEach(messageHistory.indices, id: \.self) { index in
-                    Text(messageHistory[index])
-                        .font(DesignConstants.Typography.body)
-                        .foregroundColor(
-                            index == messageHistory.count - 1
-                                ? Color.App.primary.color(for: colorScheme)
-                                : Color.App.secondary.color(for: colorScheme).opacity(0.7)
-                        )
-                        .multilineTextAlignment(.center)
-                        .lineLimit(1)
-                        .transition(
-                            reduceMotion
-                                ? .opacity
-                                : .asymmetric(
-                                    insertion: .move(edge: .bottom).combined(with: .opacity),
-                                    removal: .move(edge: .top).combined(with: .opacity)
-                                ))
+                if progress == 1 {
+                    Label("Operation_Result_Success", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Color.App.accent.color(for: colorScheme))
+                } else {
+                    ForEach(messageHistory) { message in
+                        Text(message.text)
+                            .foregroundColor(
+                                message.id == messageHistory.last?.id
+                                    ? Color.App.primary.color(for: colorScheme)
+                                    : Color.App.secondary.color(for: colorScheme).opacity(0.7)
+                            )
+                            .lineLimit(1)
+                            .transition(
+                                reduceMotion
+                                    ? .opacity
+                                    : .asymmetric(
+                                        insertion: .move(edge: .bottom).combined(with: .opacity),
+                                        removal: .move(edge: .top).combined(with: .opacity)
+                                    ))
+                    }
                 }
             }
+            .font(DesignConstants.Typography.body)
             .frame(height: 80)
             .animation(.easeOut(duration: 0.18), value: messageHistory)
         }
@@ -86,7 +95,6 @@ struct CircularProgressView: View {
                     )
                 )
                 .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: progress)
 
             // Decorative Ring
             if !reduceMotion {
@@ -107,7 +115,7 @@ struct CircularProgressView: View {
             }
 
             // Center percentage number
-            Text(progress, format: .percent.precision(.fractionLength(0)))
+            Text(progress, format: .percent.precision(.fractionLength(0)).rounded(rule: .down))
                 .font(.system(size: 38, weight: .light, design: .rounded))
                 .monospacedDigit()
                 .foregroundColor(Color.App.accent.color(for: colorScheme))

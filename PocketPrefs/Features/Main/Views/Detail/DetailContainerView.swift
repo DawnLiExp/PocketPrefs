@@ -54,14 +54,8 @@ private struct DetailContent: View {
     }
 
     var body: some View {
-        if mainViewModel.isProcessing {
-            ProgressView(
-                progress: mainViewModel.currentProgress,
-                messageHistory: mainViewModel.statusMessageHistory,
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let result = mainViewModel.operationResult {
-            OperationResultView(result: result, onDone: mainViewModel.dismissOperationResult)
+        if mainViewModel.isProcessing || mainViewModel.operationResult != nil {
+            OperationDetailView(model: mainViewModel)
         } else if currentMode == .backup {
             if let app = selectedApp {
                 AppDetailView(

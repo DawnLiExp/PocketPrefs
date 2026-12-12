@@ -34,6 +34,7 @@ struct OperationResultTests {
             invocations += 1
             capturedSelection = apps.first?.isSelected == true
             await progress(ProgressUpdate(fraction: 0.5, message: "Working"))
+            await progress(.completed(message: "Finished"))
             await gate.suspend()
             return BackupResult(successCount: 1, failedApps: [], totalProcessed: 1)
         })
@@ -44,18 +45,18 @@ struct OperationResultTests {
         await gate.waitUntilStarted()
         #expect(capturedSelection)
         #expect(invocations == 1)
+        #expect(model.progress == ProgressUpdate(fraction: 0.5, message: "Working"))
         model.dismissOperationResult()
         #expect(model.isProcessing)
         gate.resume()
         await model.waitForOperation()
         #expect(!model.isProcessing)
-        #expect(model.currentProgress == 0)
-        #expect(model.statusMessageHistory.isEmpty)
         #expect(model.operationResult?.status == .success)
         model.requestBackup()
         #expect(invocations == 1)
         model.dismissOperationResult()
         #expect(model.operationResult == nil)
+        #expect(model.progress == .idle)
     }
 
     @Test("恢复设置与备份选择按请求快照执行；窗口结果相互独立")

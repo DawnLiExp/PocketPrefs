@@ -15,9 +15,7 @@ final class MainViewModel {
     
     private(set) var isProcessing = false
     private(set) var operationResult: OperationSummary?
-    var statusMessage = ""
-    var currentProgress: Double = 0.0
-    var statusMessageHistory: [String] = []
+    private(set) var progress = ProgressUpdate.idle
     
     // MARK: - Incremental Backup State
     
@@ -69,40 +67,20 @@ final class MainViewModel {
 
     private func startOperation(_ operation: @escaping @MainActor (@escaping ProgressHandler) async -> OperationSummary) {
         isProcessing = true
-        currentProgress = 0
-        statusMessage = ""
-        statusMessageHistory = []
+        progress = .idle
         operationTask = Task { [weak self] in
             let result = await operation { [weak self] update in
-                self?.updateProgress(update)
+                // The last processed app can still be a failure. Only the result confirms success.
+                guard update != .idle, update.fraction < 1 else { return }
+                self?.progress = update
             }
             guard !Task.isCancelled, let self else { return }
             self.operationResult = result
             self.isProcessing = false
-            self.currentProgress = 0
-            self.statusMessageHistory = []
             self.operationTask = nil
         }
     }
 
-    // MARK: - State Updates
-    
-    private func updateProgress(_ update: ProgressUpdate) {
-        currentProgress = update.fraction
-        
-        if let message = update.message {
-            statusMessage = message
-            addToMessageHistory(message)
-        }
-    }
-    
-    private func addToMessageHistory(_ message: String) {
-        statusMessageHistory.append(message)
-        if statusMessageHistory.count > 3 {
-            statusMessageHistory.removeFirst()
-        }
-    }
-    
     // MARK: - Public Interface
     
     /// Select base backup for incremental operations
@@ -138,6 +116,7 @@ final class MainViewModel {
 
     func dismissOperationResult() {
         guard !isProcessing else { return }
+        progress = .idle
         operationResult = nil
     }
 
